@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% block title %}Create New Month | Bills Online{% endblock %}
 {% block content %}
 <div class="card">
   <div class="card-header">
-    <h2 class="section-title">Create New Month</h2>
-    <a href="{{ url_for('home.index') }}" class="btn btn-secondary btn-sm"><svg class="icon icon-left"><use href="#icon-back"/></svg>Cancel</a>
+    <h1 class="section-title">Create New Month</h1>
+    <a href="{{ url_for('home.index') }}" class="btn btn-secondary btn-sm"><svg class="icon icon-left" aria-hidden="true"><use href="#icon-back"/></svg>Cancel</a>
   </div>
   <form method="post" action="{{ url_for('months.create') }}" class="stack" onsubmit="return validateCreationDistributions(this)">
     {{ form.csrf_token }}
@@ -23,7 +24,7 @@
         <label style="display:flex; align-items:center; gap:.25rem;">
           <input type="checkbox" name="selected_participants" value="{{ p.id }}" checked onchange="toggleParticipantVisibility({{ p.id }}, this.checked)">
           <span>{{ p.name }}</span>
-          <button type="button" class="btn btn-sm" style="margin-left:auto; padding:0.1rem 0.4rem; font-size:0.75rem;" onclick="removeParticipant({{ p.id }})" title="Remove {{ p.name }}">✕</button>
+          <button type="button" class="btn btn-sm" style="margin-left:auto; padding:0.1rem 0.4rem; font-size:0.75rem;" onclick="removeParticipant({{ p.id }})" title="Remove {{ p.name }}" aria-label="Remove {{ p.name }}">✕</button>
         </label>
         {% endfor %}
       </div>
@@ -117,23 +118,63 @@
 </div>
 {% endblock %}
 {% block scripts %}
+{% set nm_participants = [] %}
+{% for p in participants %}
+  {% set _ = nm_participants.append({'id': p.id, 'name': p.name}) %}
+{% endfor %}
+<script type="application/json" id="new-month-participants-data">{{ nm_participants|tojson }}</script>
 <script>
+const NEW_MONTH_PARTICIPANTS = (() => {
+  const el = document.getElementById('new-month-participants-data');
+  try { return el ? JSON.parse(el.textContent) : []; } catch { return []; }
+})();
+
+function makeLabeledField(labelText, inputEl) {
+  const label = document.createElement('label');
+  const small = document.createElement('small');
+  small.textContent = labelText;
+  label.appendChild(small);
+  label.appendChild(inputEl);
+  return label;
+}
+
 function addCompRow(btn){
   const box = btn.previousElementSibling;
   const row = document.createElement('div');
   row.className = 'row comp-row';
-  row.innerHTML = `
-    <label><small>Name</small><input type="text" name="comp_name[]" placeholder="e.g., Gas"></label>
-    <label><small>Amount</small><input type="number" step="0.01" min="0" name="comp_amount[]" placeholder="0.00"></label>
-    <label><small>Split</small>
-      <select name="comp_split[]" onchange="toggleCompEditorForRow(this)">
-        <option value="equal">Equal</option>
-        <option value="usage">By usage</option>
-        <option value="percentage">Percentage</option>
-        <option value="amount">Amount</option>
-      </select>
-    </label>
-    <label><small>Position</small><input type="number" step="1" name="comp_position[]" value="0"></label>`;
+
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.name = 'comp_name[]';
+  nameInput.placeholder = 'e.g., Gas';
+
+  const amountInput = document.createElement('input');
+  amountInput.type = 'number';
+  amountInput.step = '0.01';
+  amountInput.min = '0';
+  amountInput.name = 'comp_amount[]';
+  amountInput.placeholder = '0.00';
+
+  const splitSelect = document.createElement('select');
+  splitSelect.name = 'comp_split[]';
+  splitSelect.addEventListener('change', () => toggleCompEditorForRow(splitSelect));
+  for (const [val, text] of [['equal', 'Equal'], ['usage', 'By usage'], ['percentage', 'Percentage'], ['amount', 'Amount']]) {
+    const opt = document.createElement('option');
+    opt.value = val;
+    opt.textContent = text;
+    splitSelect.appendChild(opt);
+  }
+
+  const posInput = document.createElement('input');
+  posInput.type = 'number';
+  posInput.step = '1';
+  posInput.name = 'comp_position[]';
+  posInput.value = '0';
+
+  row.appendChild(makeLabeledField('Name', nameInput));
+  row.appendChild(makeLabeledField('Amount', amountInput));
+  row.appendChild(makeLabeledField('Split', splitSelect));
+  row.appendChild(makeLabeledField('Position', posInput));
   box.appendChild(row);
 }
 function toggleCompEditorForRow(selectEl){
@@ -148,16 +189,40 @@ function toggleCompEditorForRow(selectEl){
     const editor = document.createElement('div');
     editor.className = 'card comp-editor';
     editor.dataset.index = String(index);
-    editor.innerHTML = `
-      <div class="muted"><small>Set per-person values (<span class="mode">${val}</span>).</small></div>
-      <div class="row">
-        {% for p in participants %}
-        <label class="participant-field participant-{{ p.id }}" style="display:flex;"><small>{{ p.name }}</small>
-          <input type="number" step="0.01" min="0" name="comp_dist___IDX___{{ p.id }}" placeholder="0">
-        </label>
-        {% endfor %}
-      </div>`;
-    editor.innerHTML = editor.innerHTML.replaceAll('__IDX__', String(index));
+
+    const muted = document.createElement('div');
+    muted.className = 'muted';
+    const small = document.createElement('small');
+    small.appendChild(document.createTextNode('Set per-person values ('));
+    const modeSpan = document.createElement('span');
+    modeSpan.className = 'mode';
+    modeSpan.textContent = val;
+    small.appendChild(modeSpan);
+    small.appendChild(document.createTextNode(').'));
+    muted.appendChild(small);
+
+    const fieldsRow = document.createElement('div');
+    fieldsRow.className = 'row';
+    for (const p of NEW_MONTH_PARTICIPANTS) {
+      const label = document.createElement('label');
+      label.className = `participant-field participant-${p.id}`;
+      const cb = document.querySelector(`input[name="selected_participants"][value="${p.id}"]`);
+      label.style.display = (cb && !cb.checked) ? 'none' : 'flex';
+      const pSmall = document.createElement('small');
+      pSmall.textContent = p.name;
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.step = '0.01';
+      inp.min = '0';
+      inp.name = `comp_dist_${index}_${p.id}`;
+      inp.placeholder = '0';
+      label.appendChild(pSmall);
+      label.appendChild(inp);
+      fieldsRow.appendChild(label);
+    }
+
+    editor.appendChild(muted);
+    editor.appendChild(fieldsRow);
     container.insertBefore(editor, row.nextSibling);
     attachCustomEditorHandlers(container, index);
   }

@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% block title %}Admin | Bills Online{% endblock %}
 {% block content %}
 <section class="stack">
   <div class="page-header">
@@ -6,7 +7,7 @@
       <div class="kicker">Management</div>
       <h1>Admin</h1>
     </div>
-    <a href="{{ url_for('home.index') }}" class="btn btn-secondary btn-sm"><svg class="icon icon-left"><use href="#icon-back"/></svg>Home</a>
+    <a href="{{ url_for('home.index') }}" class="btn btn-secondary btn-sm"><svg class="icon icon-left" aria-hidden="true"><use href="#icon-back"/></svg>Home</a>
   </div>
   <div class="admin-nav">
     <a class="btn btn-secondary" href="{{ url_for('months.new') }}">New Month</a>
@@ -25,14 +26,15 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="{{ url_for('admin.admin') }}">
         <div class="input-with-button">
-          <input type="text" name="name" placeholder="Add new participant..." required>
-          <button class="btn btn-primary btn-icon" type="submit" title="Add participant">+</button>
+          <label for="admin-add-participant" class="visually-hidden">Add new participant</label>
+          <input id="admin-add-participant" type="text" name="name" placeholder="Add new participant..." autocomplete="name" required>
+          <button class="btn btn-primary btn-icon" type="submit" title="Add participant" aria-label="Add participant">+</button>
         </div>
       </form>
       <ul class="participant-list">
         {% for p in participants %}
         <li class="participant-item">
-          <span class="participant-avatar">{{ p.name[0].upper() }}</span>
+          <span class="participant-avatar" aria-hidden="true">{{ p.name[0].upper() }}</span>
           {{ p.name }}
         </li>
         {% else %}
@@ -156,15 +158,15 @@
           <div class="month-actions">
             <a href="{{ url_for('months.edit', bill_id=m.id) }}" class="btn btn-action" title="Edit"><svg class="icon"><use href="#icon-edit"/></svg><span class="action-label">Edit</span></a>
             <div class="action-more">
-              <button type="button" class="btn btn-action btn-more" title="More options" onclick="toggleMoreActions(this)">⋮</button>
+              <button type="button" class="btn btn-action btn-more" title="More options" aria-label="More options for {{ m.year }}-{{ month_names[m.month-1] }}" aria-expanded="false" aria-haspopup="true" onclick="toggleMoreActions(this)">⋮</button>
               <div class="more-actions-dropdown">
                 <form method="post" action="{{ url_for('months.archive', bill_id=m.id) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button class="dropdown-item" type="submit"><svg class="icon icon-left"><use href="#icon-archive"/></svg>Archive</button>
+                  <button class="dropdown-item" type="submit"><svg class="icon icon-left" aria-hidden="true"><use href="#icon-archive"/></svg>Archive</button>
                 </form>
                 <form method="post" action="{{ url_for('months.delete', bill_id=m.id) }}" onsubmit="return confirm('Delete this month?')">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button type="submit" class="dropdown-item dropdown-item-danger"><svg class="icon icon-left"><use href="#icon-delete"/></svg>Delete</button>
+                  <button type="submit" class="dropdown-item dropdown-item-danger"><svg class="icon icon-left" aria-hidden="true"><use href="#icon-delete"/></svg>Delete</button>
                 </form>
               </div>
             </div>
@@ -175,7 +177,7 @@
         {% endfor %}
       </ul>
         {% if pagination.pages > 1 %}
-      <nav class="pagination">
+      <nav class="pagination" aria-label="Pagination">
         {% if pagination.has_prev %}<a class="btn btn-secondary btn-sm" href="?page={{ pagination.prev_num }}">« Prev</a>{% endif %}
         <span class="muted">Page {{ pagination.page }} of {{ pagination.pages }}</span>
         {% if pagination.has_next %}<a class="btn btn-secondary btn-sm" href="?page={{ pagination.next_num }}">Next »</a>{% endif %}
@@ -189,22 +191,10 @@
   </section>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
-<script>
-// Initialize with participant template
-initAdmin(`{% for p in participants %}<label><small>{{ p.name }}</small><input type="number" step="0.01" min="0" name="comp_dist___IDX___{{ p.id }}" placeholder="0"></label>{% endfor %}`);
-
-// More actions dropdown toggle
-function toggleMoreActions(btn) {
-  const container = btn.closest('.action-more');
-  const wasOpen = container.classList.contains('open');
-  document.querySelectorAll('.action-more.open').forEach(el => el.classList.remove('open'));
-  if (!wasOpen) container.classList.add('open');
-}
-document.addEventListener('click', function(e) {
-  if (!e.target.closest('.action-more')) {
-    document.querySelectorAll('.action-more.open').forEach(el => el.classList.remove('open'));
-  }
-});
-</script>
+{% set admin_participants = [] %}
+{% for p in participants %}
+  {% set _ = admin_participants.append({'id': p.id, 'name': p.name}) %}
+{% endfor %}
+<script type="application/json" id="admin-participants-data">{{ admin_participants|tojson }}</script>
+<script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
 {% endblock %}

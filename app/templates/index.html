@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% block title %}Billing Periods | Bills Online{% endblock %}
 {% block content %}
 <div class="page-header">
   <div>
@@ -8,7 +9,7 @@
   <div class="form-actions">
     <a class="btn btn-secondary" href="{{ url_for('admin.admin') }}">Manage</a>
     <a class="btn btn-primary" href="{{ url_for('months.new') }}">
-      <svg width="16" height="16"><use href="#icon-plus"/></svg>
+      <svg width="16" height="16" aria-hidden="true"><use href="#icon-plus"/></svg>
       New month
     </a>
   </div>
@@ -23,12 +24,12 @@
       <span class="card-kicker">{{ 'Archived' if c.bill.archived else 'Current period' }}</span>
       <span class="tag {{ 'tag-neutral' if c.bill.archived else 'tag-accent' }}">{{ 'Archived' if c.bill.archived else 'Active' }}</span>
     </div>
-    <h3>{{ c.label }}</h3>
+    <h2>{{ c.label }}</h2>
     <div class="month-card-total">₱{{ '{:,.2f}'.format(c.total) }}</div>
     <div class="month-card-footer">
       <span>{{ c.participant_count }} participant{{ '' if c.participant_count == 1 else 's' }}</span>
       <span class="month-card-open">Open
-        <svg width="14" height="14"><use href="#icon-arrow-right"/></svg>
+        <svg width="14" height="14" aria-hidden="true"><use href="#icon-arrow-right"/></svg>
       </span>
     </div>
   </a>
@@ -38,7 +39,7 @@
 </div>
 
 {% if total_pages > 1 %}
-<nav class="pagination">
+<nav class="pagination" aria-label="Pagination">
   {% if page > 1 %}<a class="btn btn-secondary btn-sm" href="?page={{ page - 1 }}">« Prev</a>{% endif %}
   <span class="muted">Page {{ page }} of {{ total_pages }}</span>
   {% if page < total_pages %}<a class="btn btn-secondary btn-sm" href="?page={{ page + 1 }}">Next »</a>{% endif %}

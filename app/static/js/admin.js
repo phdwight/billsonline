@@ -3,24 +3,49 @@
  * Handles month creation form, component creation, and validation
  */
 
-// Template for per-participant distribution editors
+// Template or JSON list for per-participant distribution editors
 let COMP_EDITOR_TEMPLATE = '';
+let ADMIN_PARTICIPANTS = null;
+
+function readAdminParticipants() {
+  const el = document.getElementById('admin-participants-data');
+  if (!el) return null;
+  try {
+    const parsed = JSON.parse(el.textContent);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
 
 /**
  * Initialize the admin page
- * @param {string} participantsHtml - HTML template for participant inputs
+ * @param {string} [participantsHtml] - Optional legacy HTML template for participant inputs
  */
 function initAdmin(participantsHtml) {
-  COMP_EDITOR_TEMPLATE = `
-    <div class="muted"><small>Set per-person values (<span class="mode">__MODE__</span>).</small></div>
-    <div class="row">
-      ${participantsHtml}
-    </div>
-  `;
-  
+  if (typeof participantsHtml === 'string' && participantsHtml) {
+    COMP_EDITOR_TEMPLATE = `
+      <div class="muted"><small>Set per-person values (<span class="mode">__MODE__</span>).</small></div>
+      <div class="row">
+        ${participantsHtml}
+      </div>
+    `;
+  } else {
+    ADMIN_PARTICIPANTS = readAdminParticipants() || [];
+  }
+
   // Initialize legacy editors
   ['electricity', 'water', 'internet'].forEach(toggleLegacyEditor);
   ['electricity', 'water', 'internet'].forEach(attachLegacyHandlers);
+}
+
+function makeLabeledField(labelText, inputEl) {
+  const label = document.createElement('label');
+  const small = document.createElement('small');
+  small.textContent = labelText;
+  label.appendChild(small);
+  label.appendChild(inputEl);
+  return label;
 }
 
 /**
@@ -31,18 +56,44 @@ function addCompRow(btn) {
   const box = btn.previousElementSibling;
   const row = document.createElement('div');
   row.className = 'row comp-row';
-  row.innerHTML = `
-    <label><small>Name</small><input type="text" name="comp_name[]" placeholder="e.g., Gas"></label>
-    <label><small>Amount</small><input type="number" step="0.01" min="0" name="comp_amount[]" placeholder="0.00"></label>
-    <label><small>Split</small>
-      <select name="comp_split[]" onchange="toggleCompEditorForRow(this)">
-        <option value="equal">Equal</option>
-        <option value="usage">By usage</option>
-        <option value="percentage">Percentage</option>
-        <option value="amount">Amount</option>
-      </select>
-    </label>
-    <label><small>Position</small><input type="number" step="1" name="comp_position[]" value="0"></label>`;
+
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.name = 'comp_name[]';
+  nameInput.placeholder = 'e.g., Gas';
+
+  const amountInput = document.createElement('input');
+  amountInput.type = 'number';
+  amountInput.step = '0.01';
+  amountInput.min = '0';
+  amountInput.name = 'comp_amount[]';
+  amountInput.placeholder = '0.00';
+
+  const splitSelect = document.createElement('select');
+  splitSelect.name = 'comp_split[]';
+  splitSelect.addEventListener('change', () => toggleCompEditorForRow(splitSelect));
+  [
+    ['equal', 'Equal'],
+    ['usage', 'By usage'],
+    ['percentage', 'Percentage'],
+    ['amount', 'Amount'],
+  ].forEach(([val, text]) => {
+    const opt = document.createElement('option');
+    opt.value = val;
+    opt.textContent = text;
+    splitSelect.appendChild(opt);
+  });
+
+  const posInput = document.createElement('input');
+  posInput.type = 'number';
+  posInput.step = '1';
+  posInput.name = 'comp_position[]';
+  posInput.value = '0';
+
+  row.appendChild(makeLabeledField('Name', nameInput));
+  row.appendChild(makeLabeledField('Amount', amountInput));
+  row.appendChild(makeLabeledField('Split', splitSelect));
+  row.appendChild(makeLabeledField('Position', posInput));
   box.appendChild(row);
 }
 
@@ -55,6 +106,37 @@ function addCompRow(btn) {
 function buildEditor(kind, index) {
   const wrapper = document.createElement('div');
   wrapper.className = 'card comp-editor';
+
+  if (ADMIN_PARTICIPANTS !== null || !COMP_EDITOR_TEMPLATE) {
+    const participants = ADMIN_PARTICIPANTS || readAdminParticipants() || [];
+    const muted = document.createElement('div');
+    muted.className = 'muted';
+    const small = document.createElement('small');
+    small.appendChild(document.createTextNode('Set per-person values ('));
+    const modeSpan = document.createElement('span');
+    modeSpan.className = 'mode';
+    modeSpan.textContent = kind;
+    small.appendChild(modeSpan);
+    small.appendChild(document.createTextNode(').'));
+    muted.appendChild(small);
+
+    const fieldsRow = document.createElement('div');
+    fieldsRow.className = 'row';
+    participants.forEach((p) => {
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.step = '0.01';
+      inp.min = '0';
+      inp.name = `comp_dist_${index}_${p.id}`;
+      inp.placeholder = '0';
+      fieldsRow.appendChild(makeLabeledField(p.name, inp));
+    });
+
+    wrapper.appendChild(muted);
+    wrapper.appendChild(fieldsRow);
+    return wrapper;
+  }
+
   wrapper.innerHTML = COMP_EDITOR_TEMPLATE
     .replaceAll('__MODE__', kind)
     .replaceAll('__IDX__', String(index));
@@ -344,3 +426,44 @@ function validateCreationDistributions(form) {
   
   return ok;
 }
+
+function closeAllMoreActions() {
+  document.querySelectorAll('.action-more.open').forEach((el) => {
+    el.classList.remove('open');
+    const trigger = el.querySelector('.btn-more');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  });
+}
+
+function toggleMoreActions(btn) {
+  const container = btn.closest('.action-more');
+  const wasOpen = container.classList.contains('open');
+  closeAllMoreActions();
+  if (!wasOpen) {
+    container.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+  }
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.action-more')) {
+    closeAllMoreActions();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const openMenu = document.querySelector('.action-more.open');
+    if (openMenu) {
+      const trigger = openMenu.querySelector('.btn-more');
+      closeAllMoreActions();
+      if (trigger) trigger.focus();
+    }
+  }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (document.getElementById('admin-participants-data')) {
+    initAdmin();
+  }
+});

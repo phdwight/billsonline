@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block title %}Reports | Bills Online{% endblock %}
 {% block content %}
 <div class="kicker">Analytics</div>
 <h1>Reports</h1>
@@ -65,14 +66,20 @@
   <div class="chart-summary" id="usage-summary"></div>
 </section>
 
-<section class="card" id="error-section" style="display: none;">
+<section class="card" id="error-section" style="display: none;" role="alert">
   <p class="error" id="error-message"></p>
 </section>
 
 {% endblock %}
 
 {% block scripts %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script
+  src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+  integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"
+  crossorigin="anonymous"
+  referrerpolicy="no-referrer"
+  defer
+></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
   const form = document.getElementById('report-form');
@@ -147,7 +154,12 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     
     try {
-      const response = await fetch(`/reports/data?${params}`);
+      const response = await fetch(`/reports/data?${params}`, {
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
       const data = await response.json();
       
       if (data.error) {
@@ -410,72 +422,153 @@ document.addEventListener('DOMContentLoaded', function() {
       errorMessage.textContent = 'Failed to fetch report data. Please try again.';
       errorSection.style.display = 'block';
       chartSection.style.display = 'none';
+      totalUsageSection.style.display = 'none';
       usageChartSection.style.display = 'none';
     }
   });
-  
+
+  function buildSummaryTable(headingText, headingId, headers, rows, footerCells) {
+    const heading = document.createElement('h3');
+    heading.id = headingId;
+    heading.textContent = headingText;
+
+    const scrollWrap = document.createElement('div');
+    scrollWrap.className = 'table-scroll';
+    scrollWrap.tabIndex = 0;
+    scrollWrap.setAttribute('role', 'region');
+    scrollWrap.setAttribute('aria-labelledby', headingId);
+
+    const table = document.createElement('table');
+    table.className = 'summary-table';
+
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    for (const label of headers) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = label;
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    for (const row of rows) {
+      const tr = document.createElement('tr');
+      const nameTd = document.createElement('td');
+      const dot = document.createElement('span');
+      dot.className = 'color-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      dot.style.backgroundColor = row.color || '';
+      nameTd.appendChild(dot);
+      nameTd.appendChild(document.createTextNode(row.label));
+      tr.appendChild(nameTd);
+
+      for (const cellText of row.cells) {
+        const td = document.createElement('td');
+        td.textContent = cellText;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+
+    const tfoot = document.createElement('tfoot');
+    const footRow = document.createElement('tr');
+    for (const cell of footerCells) {
+      const td = document.createElement('td');
+      if (cell.colSpan) td.colSpan = cell.colSpan;
+      if (cell.text) {
+        const strong = document.createElement('strong');
+        strong.textContent = cell.text;
+        td.appendChild(strong);
+      }
+      footRow.appendChild(td);
+    }
+    tfoot.appendChild(footRow);
+    table.appendChild(tfoot);
+
+    scrollWrap.appendChild(table);
+    return [heading, scrollWrap];
+  }
+
   function generateSummary(data) {
     if (!data.datasets.length) {
-      chartSummary.innerHTML = '';
+      chartSummary.replaceChildren();
       return;
     }
-    
-    let html = '<h3>Summary</h3><table class="summary-table"><thead><tr><th>Participant</th><th>Total</th><th>Share</th><th>Average</th><th>Min</th><th>Max</th></tr></thead><tbody>';
-    
+
     const grandTotal = data.datasets.reduce((sum, ds) => sum + ds.data.reduce((a, b) => a + b, 0), 0);
-    
-    for (const ds of data.datasets) {
+    const rows = data.datasets.map(ds => {
       const total = ds.data.reduce((a, b) => a + b, 0);
       const avg = ds.data.length ? total / ds.data.length : 0;
       const min = ds.data.length ? Math.min(...ds.data) : 0;
       const max = ds.data.length ? Math.max(...ds.data) : 0;
       const share = grandTotal ? (total / grandTotal * 100).toFixed(1) : '0.0';
-      
-      html += `<tr>
-        <td><span class="color-dot" style="background-color: ${ds.borderColor}"></span>${ds.label}</td>
-        <td>₱${total.toFixed(2)}</td>
-        <td>${share}%</td>
-        <td>₱${avg.toFixed(2)}</td>
-        <td>₱${min.toFixed(2)}</td>
-        <td>₱${max.toFixed(2)}</td>
-      </tr>`;
-    }
-    
-    html += `</tbody><tfoot><tr><td><strong>Grand Total</strong></td><td><strong>₱${grandTotal.toFixed(2)}</strong></td><td colspan="4"></td></tr></tfoot></table>`;
-    
-    chartSummary.innerHTML = html;
+      return {
+        label: ds.label,
+        color: ds.borderColor,
+        cells: [
+          `₱${total.toFixed(2)}`,
+          `${share}%`,
+          `₱${avg.toFixed(2)}`,
+          `₱${min.toFixed(2)}`,
+          `₱${max.toFixed(2)}`,
+        ],
+      };
+    });
+
+    const nodes = buildSummaryTable(
+      'Summary',
+      'contrib-summary-heading',
+      ['Participant', 'Total', 'Share', 'Average', 'Min', 'Max'],
+      rows,
+      [
+        { text: 'Grand Total' },
+        { text: `₱${grandTotal.toFixed(2)}` },
+        { colSpan: 4 },
+      ],
+    );
+    chartSummary.replaceChildren(...nodes);
   }
-  
+
   function generateUsageSummary(data) {
     if (!data.usage_datasets || !data.usage_datasets.length) {
-      usageSummary.innerHTML = '';
+      usageSummary.replaceChildren();
       return;
     }
-    
-    let html = '<h3>Usage Summary</h3><table class="summary-table"><thead><tr><th>Participant</th><th>Total (kWh)</th><th>Average (kWh)</th><th>Min (kWh)</th><th>Max (kWh)</th></tr></thead><tbody>';
-    
+
     let grandTotal = 0;
-    
-    for (const ds of data.usage_datasets) {
+    const rows = data.usage_datasets.map(ds => {
       const total = ds.data.reduce((a, b) => a + b, 0);
       const avg = ds.data.length ? total / ds.data.length : 0;
       const min = ds.data.length ? Math.min(...ds.data) : 0;
       const max = ds.data.length ? Math.max(...ds.data) : 0;
-      
       grandTotal += total;
-      
-      html += `<tr>
-        <td><span class="color-dot" style="background-color: ${ds.backgroundColor}"></span>${ds.label}</td>
-        <td>${total.toFixed(1)}</td>
-        <td>${avg.toFixed(1)}</td>
-        <td>${min.toFixed(1)}</td>
-        <td>${max.toFixed(1)}</td>
-      </tr>`;
-    }
-    
-    html += `</tbody><tfoot><tr><td><strong>Grand Total</strong></td><td><strong>${grandTotal.toFixed(1)} kWh</strong></td><td colspan="3"></td></tr></tfoot></table>`;
-    
-    usageSummary.innerHTML = html;
+      return {
+        label: ds.label,
+        color: ds.backgroundColor,
+        cells: [
+          total.toFixed(1),
+          avg.toFixed(1),
+          min.toFixed(1),
+          max.toFixed(1),
+        ],
+      };
+    });
+
+    const nodes = buildSummaryTable(
+      'Usage Summary',
+      'usage-summary-heading',
+      ['Participant', 'Total (kWh)', 'Average (kWh)', 'Min (kWh)', 'Max (kWh)'],
+      rows,
+      [
+        { text: 'Grand Total' },
+        { text: `${grandTotal.toFixed(1)} kWh` },
+        { colSpan: 3 },
+      ],
+    );
+    usageSummary.replaceChildren(...nodes);
   }
 });
 </script>

@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% block title %}Archived Months | Bills Online{% endblock %}
 {% block content %}
 <div class="card">
   <div class="card-header">
-    <h2 class="section-title">Archived Months</h2>
-    <a href="{{ url_for('home.index') }}" class="btn btn-secondary btn-sm"><svg class="icon icon-left"><use href="#icon-back"/></svg>Back</a>
+    <h1 class="section-title">Archived Months</h1>
+    <a href="{{ url_for('home.index') }}" class="btn btn-secondary btn-sm"><svg class="icon icon-left" aria-hidden="true"><use href="#icon-back"/></svg>Back</a>
   </div>
   
   <ul class="month-list archived-list">
@@ -11,12 +12,12 @@
     <li class="month-item archived-item">
       {% set month_names = ['January','February','March','April','May','June','July','August','September','October','November','December'] %}
       <a href="{{ url_for('months.show', bill_id=m.id) }}" class="month-link">
-        <svg class="icon"><use href="#icon-lock"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>
         <span class="month-name">{{ m.year }}-{{ month_names[m.month-1] }}</span>
         <span class="badge-archived">Archived</span>
       </a>
       <div class="month-actions">
-        <a href="{{ url_for('months.export_pdf', bill_id=m.id) }}" class="btn btn-action" title="Export PDF"><svg class="icon"><use href="#icon-csv"/></svg><span class="action-label">PDF</span></a>
+        <a href="{{ url_for('months.export_pdf', bill_id=m.id) }}" class="btn btn-action" title="Export PDF" aria-label="Export PDF for {{ m.year }}-{{ month_names[m.month-1] }}"><svg class="icon" aria-hidden="true"><use href="#icon-csv"/></svg><span class="action-label">PDF</span></a>
       </div>
     </li>
     {% else %}
@@ -25,7 +26,7 @@
   </ul>
   
   {% if pagination.pages > 1 %}
-  <nav class="pagination">
+  <nav class="pagination" aria-label="Pagination">
     {% if pagination.has_prev %}<a class="btn btn-secondary btn-sm" href="?page={{ pagination.prev_num }}">« Prev</a>{% endif %}
     <span class="muted">Page {{ pagination.page }} of {{ pagination.pages }}</span>
     {% if pagination.has_next %}<a class="btn btn-secondary btn-sm" href="?page={{ pagination.next_num }}">Next »</a>{% endif %}

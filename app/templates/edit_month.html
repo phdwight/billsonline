@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
+{% block title %}{% set _mn = ['January','February','March','April','May','June','July','August','September','October','November','December'] %}Edit {{ _mn[bill.month-1] }} {{ bill.year }} | Bills Online{% endblock %}
 {% block content %}
 <div class="card">
   {% set month_names = ['January','February','March','April','May','June','July','August','September','October','November','December'] %}
   <div class="card-header">
-    <h2 class="section-title">Edit {{ month_names[bill.month-1] }} {{ bill.year }}</h2>
-    <a href="{{ url_for('months.show', bill_id=bill.id) }}" class="btn btn-secondary btn-sm"><svg class="icon icon-left"><use href="#icon-back"/></svg>Cancel</a>
+    <h1 class="section-title">Edit {{ month_names[bill.month-1] }} {{ bill.year }}</h1>
+    <a href="{{ url_for('months.show', bill_id=bill.id) }}" class="btn btn-secondary btn-sm"><svg class="icon icon-left" aria-hidden="true"><use href="#icon-back"/></svg>Cancel</a>
   </div>
   
   <form method="post" action="{{ url_for('months.update', bill_id=bill.id) }}" class="stack">
@@ -15,7 +16,7 @@
       <label>
         Electricity Amount {{ form.electricity_amount(step='0.01', required=True) }}
         <div class="muted"><small>Split:
-          <select name="legacy_electricity_split">
+          <select name="legacy_electricity_split" aria-label="Electricity split method">
             <option value="usage" selected>Usage</option>
             <option value="percentage">Percentage</option>
             <option value="amount">Amount</option>
@@ -25,7 +26,7 @@
       <label>
         Water Amount {{ form.water_amount(step='0.01', required=True) }}
         <div class="muted"><small>Split:
-          <select name="legacy_water_split">
+          <select name="legacy_water_split" aria-label="Water split method">
             <option value="equal" selected>Equal</option>
             <option value="percentage">Percentage</option>
             <option value="amount">Amount</option>
@@ -35,7 +36,7 @@
       <label>
         Internet Amount {{ form.internet_amount(step='0.01', required=True) }}
         <div class="muted"><small>Split:
-          <select name="legacy_internet_split">
+          <select name="legacy_internet_split" aria-label="Internet split method">
             <option value="equal" selected>Equal</option>
             <option value="percentage">Percentage</option>
             <option value="amount">Amount</option>
@@ -44,7 +45,7 @@
       </label>
     </div>
     <div class="form-actions">
-      <button class="btn btn-primary" type="submit"><svg class="icon icon-left"><use href="#icon-edit"/></svg>Save Changes</button>
+      <button class="btn btn-primary" type="submit"><svg class="icon icon-left" aria-hidden="true"><use href="#icon-edit"/></svg>Save Changes</button>
     </div>
   </form>
 </div>
