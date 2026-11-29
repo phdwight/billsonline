@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% block title %}Settings | Bills Online{% endblock %}
 {% block content %}
 <div class="page-header">
   <div>
@@ -12,13 +13,14 @@
   <section class="card blueprint elev-sm detail-section">
     <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
     <div class="section-head">
-      <svg class="icon icon-lg icon-accent"><use href="#icon-users"/></svg>
-      <h3>People Directory</h3>
+      <svg class="icon icon-lg icon-accent" aria-hidden="true"><use href="#icon-users"/></svg>
+      <h2>People Directory</h2>
     </div>
     <form method="post" action="{{ url_for('participants.create') }}" class="link-row" style="max-width:none">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ url_for('settings.index') }}">
-      <input class="input" type="text" name="name" placeholder="Add a person…" required style="flex:1">
+      <label for="add-person-name" class="visually-hidden">Add a person</label>
+      <input id="add-person-name" class="input" type="text" name="name" placeholder="Add a person…" autocomplete="name" required style="flex:1">
       <button class="btn btn-primary" type="submit">Add</button>
     </form>
     <table class="table">
@@ -30,7 +32,7 @@
             <form method="post" action="{{ url_for('participants.delete', pid=p.id) }}" style="display:inline" onsubmit="return confirm('Delete {{ p.name }}? This will also remove them from all months.')">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="next" value="{{ url_for('settings.index') }}">
-              <button class="btn btn-ghost" type="submit">Delete</button>
+              <button class="btn btn-ghost" type="submit">Delete <span class="visually-hidden">{{ p.name }}</span></button>
             </form>
           </td>
         </tr>
@@ -45,12 +47,12 @@
   <section class="card blueprint elev-sm detail-section">
     <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
     <div class="section-head">
-      <svg class="icon icon-lg icon-accent"><use href="#icon-layout"/></svg>
-      <h3>Bill Components</h3>
+      <svg class="icon icon-lg icon-accent" aria-hidden="true"><use href="#icon-layout"/></svg>
+      <h2>Bill Components</h2>
     </div>
     <p class="text-muted" style="font-size:13px;margin:0">Default split method applied to each new month. Adjust per-month in the period view.</p>
     <table class="table">
-      <thead><tr><th>Component</th><th>Default split</th></tr></thead>
+      <thead><tr><th scope="col">Component</th><th scope="col">Default split</th></tr></thead>
       <tbody>
         <tr>
           <td class="cell-name">Electricity</td>
@@ -67,8 +69,8 @@
       </tbody>
     </table>
     <div class="field" style="max-width:180px">
-      <label>Currency symbol</label>
-      <input class="input" value="₱" disabled>
+      <label for="currency-symbol">Currency symbol</label>
+      <input id="currency-symbol" class="input" value="₱" disabled>
     </div>
   </section>
 
@@ -76,8 +78,8 @@
   <section class="card blueprint elev-sm detail-section">
     <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
     <div class="section-head">
-      <svg class="icon icon-lg icon-accent"><use href="#icon-save"/></svg>
-      <h3>Database</h3>
+      <svg class="icon icon-lg icon-accent" aria-hidden="true"><use href="#icon-save"/></svg>
+      <h2>Database</h2>
     </div>
     {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
@@ -90,26 +92,26 @@
     {% endwith %}
     <div class="db-actions-grid">
       <div class="db-section">
-        <h4>Backup</h4>
+        <h3>Backup</h3>
         <p class="text-muted" style="font-size:13px">Download a copy of your data.</p>
         <a href="{{ url_for('settings.database_download') }}" class="btn btn-primary">
-          <svg width="15" height="15"><use href="#icon-csv"/></svg>
+          <svg width="15" height="15" aria-hidden="true"><use href="#icon-csv"/></svg>
           Download Database
         </a>
       </div>
       <div class="db-section">
-        <h4>Restore</h4>
+        <h3>Restore</h3>
         <p class="text-muted" style="font-size:13px">Replace current data with a backup file.</p>
         <p class="warning-text">This will replace all existing data.</p>
         <form method="post" action="{{ url_for('settings.database_upload') }}" enctype="multipart/form-data" id="upload-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <label class="file-input-label">
-            <input type="file" name="database" accept=".db" required id="db-file-input">
+            <input type="file" name="database" accept=".db" required id="db-file-input" class="visually-hidden">
             <span class="btn btn-secondary">Select .db file</span>
           </label>
         </form>
-        <div id="upload-indicator" class="upload-indicator hidden">
-          <span class="spinner"></span> Uploading...
+        <div id="upload-indicator" class="upload-indicator hidden" role="status" aria-live="polite">
+          <progress class="spinner" aria-label="Uploading database"></progress> Uploading...
         </div>
       </div>
     </div>
@@ -118,5 +120,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/settings.js') }}" defer></script>
 {% endblock %}

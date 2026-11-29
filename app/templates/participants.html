@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% block title %}Manage Participants | Bills Online{% endblock %}
 {% block content %}
 <div class="card">
   <div class="card-header">
-    <h2 class="section-title">Manage Participants</h2>
-    <a href="{{ url_for('home.index') }}" class="btn btn-secondary btn-sm"><svg class="icon icon-left"><use href="#icon-back"/></svg>Back</a>
+    <h1 class="section-title">Manage Participants</h1>
+    <a href="{{ url_for('home.index') }}" class="btn btn-secondary btn-sm"><svg class="icon icon-left" aria-hidden="true"><use href="#icon-back"/></svg>Back</a>
   </div>
   
   <div class="participant-edit-list">
@@ -11,15 +12,15 @@
     <div class="participant-edit-row">
       <form method="post" action="{{ url_for('participants.update', pid=p.id) }}" style="display: flex; flex: 1; align-items: center;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <span class="participant-avatar">{{ p.name[0].upper() }}</span>
+        <span class="participant-avatar" aria-hidden="true">{{ p.name[0].upper() }}</span>
         <div class="input-with-button">
-          <input type="text" name="name" value="{{ p.name }}" required>
-          <button type="submit" class="btn btn-primary btn-icon" title="Save changes">✓</button>
+          <input type="text" name="name" value="{{ p.name }}" aria-label="Name for {{ p.name }}" autocomplete="name" required>
+          <button type="submit" class="btn btn-primary btn-icon" title="Save changes" aria-label="Save changes for {{ p.name }}">✓</button>
         </div>
       </form>
       <form method="post" action="{{ url_for('participants.delete', pid=p.id) }}" style="margin-left: 0.5rem;" onsubmit="return confirm('Are you sure you want to delete {{ p.name }}? This will also remove them from all months.');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn btn-danger btn-icon" title="Delete {{ p.name }}">✕</button>
+        <button type="submit" class="btn btn-danger btn-icon" title="Delete {{ p.name }}" aria-label="Delete {{ p.name }}">✕</button>
       </form>
     </div>
     {% else %}

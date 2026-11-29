@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% block title %}{% set _mn = ['January','February','March','April','May','June','July','August','September','October','November','December'] %}{{ _mn[bill.month-1] }} {{ bill.year }} | Bills Online{% endblock %}
 {% block content %}
 {% set month_names = ['January','February','March','April','May','June','July','August','September','October','November','December'] %}
 {% set month_label = month_names[bill.month-1] ~ ' ' ~ bill.year %}
@@ -11,7 +12,7 @@
   <div class="detail-header-id">
     <span class="blueprint page-icon">
       <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-      <svg width="22" height="22"><use href="#icon-calendar"/></svg>
+      <svg width="22" height="22" aria-hidden="true"><use href="#icon-calendar"/></svg>
     </span>
     <div>
       <h1>{{ month_label }}</h1>
@@ -19,7 +20,7 @@
     </div>
   </div>
   <a href="{{ url_for('home.index') }}" class="btn btn-secondary">
-    <svg width="15" height="15"><use href="#icon-back"/></svg>
+    <svg width="15" height="15" aria-hidden="true"><use href="#icon-back"/></svg>
     Back
   </a>
 </div>
@@ -28,19 +29,19 @@
 <div class="action-bar">
   {% if not bill.archived %}
   <button type="button" class="btn btn-secondary" id="edit-amounts-toggle" aria-pressed="false">
-    <svg width="15" height="15"><use href="#icon-edit"/></svg>
+    <svg width="15" height="15" aria-hidden="true"><use href="#icon-edit"/></svg>
     Edit amounts
   </button>
   {% endif %}
   <a class="btn btn-secondary" href="{{ url_for('months.export_pdf', bill_id=bill.id) }}">
-    <svg width="15" height="15"><use href="#icon-csv"/></svg>
+    <svg width="15" height="15" aria-hidden="true"><use href="#icon-csv"/></svg>
     Export PDF
   </a>
   {% if bill.archived %}
   <form method="post" action="{{ url_for('months.unarchive', bill_id=bill.id) }}" style="display:inline">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="btn btn-secondary">
-      <svg width="15" height="15"><use href="#icon-unarchive"/></svg>
+      <svg width="15" height="15" aria-hidden="true"><use href="#icon-unarchive"/></svg>
       Unarchive
     </button>
   </form>
@@ -49,7 +50,7 @@
   <form method="post" action="{{ url_for('months.archive', bill_id=bill.id) }}" style="display:inline">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="btn btn-secondary">
-      <svg width="15" height="15"><use href="#icon-archive"/></svg>
+      <svg width="15" height="15" aria-hidden="true"><use href="#icon-archive"/></svg>
       Archive
     </button>
   </form>
@@ -70,8 +71,8 @@
   <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
   <div class="card-header">
     <div class="section-head">
-      <svg class="icon icon-lg icon-accent"><use href="#icon-zap"/></svg>
-      <h3>Meter Readings</h3>
+      <svg class="icon icon-lg icon-accent" aria-hidden="true"><use href="#icon-zap"/></svg>
+      <h2>Meter Readings</h2>
     </div>
     <span class="tag tag-accent" id="usage-rate-tag">{% if usage_rate %}kWh · ₱{{ '%.2f'|format(usage_rate) }}/kWh{% else %}kWh · usage split{% endif %}</span>
   </div>
@@ -80,9 +81,9 @@
   {% endif %}
 
   {% if bill.archived %}
-  <div class="table-scroll when-grid">
+  <div class="table-scroll when-grid" tabindex="0" role="region" aria-label="Meter readings">
     <table class="table">
-      <thead><tr><th>Participant</th><th>Previous</th><th>Current</th><th class="num">Usage (kWh)</th>{% if usage_split_total %}<th class="num">Base cost (₱)</th>{% endif %}</tr></thead>
+      <thead><tr><th scope="col">Participant</th><th scope="col">Previous</th><th scope="col">Current</th><th scope="col" class="num">Usage (kWh)</th>{% if usage_split_total %}<th scope="col" class="num">Base cost (₱)</th>{% endif %}</tr></thead>
       <tbody>
         {% for p in members %}
         {% set r = readings_by_pid.get(p.id) %}
@@ -115,17 +116,17 @@
   {% else %}
   <form method="post" action="{{ url_for('months.readings_update', bill_id=bill.id) }}" class="readings-form stack" id="readings-form" data-usage-amount="{{ usage_split_total or 0 }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="table-scroll when-grid">
+    <div class="table-scroll when-grid" tabindex="0" role="region" aria-label="Meter readings">
       <table class="table">
-        <thead><tr><th>Participant</th><th>Previous</th><th>Current</th><th class="num">Usage (kWh)</th>{% if usage_split_total %}<th class="num">Base cost (₱)</th>{% endif %}</tr></thead>
+        <thead><tr><th scope="col">Participant</th><th scope="col">Previous</th><th scope="col">Current</th><th scope="col" class="num">Usage (kWh)</th>{% if usage_split_total %}<th scope="col" class="num">Base cost (₱)</th>{% endif %}</tr></thead>
         <tbody>
           {% for p in members %}
           {% set r = readings_by_pid.get(p.id) %}
           {% set prev_val = (r.reading_previous if r and r.reading_previous is not none else prev_readings_map.get(p.id, '')) %}
           <tr>
             <td class="cell-name">{{ p.name }}</td>
-            <td style="width:26%"><input class="input" type="number" step="0.01" name="previous_{{ p.id }}" value="{{ num_val(prev_val) }}" data-reading="prev-{{ p.id }}"></td>
-            <td style="width:26%"><input class="input" type="number" step="0.01" name="current_{{ p.id }}" value="{{ num_val(r.reading_current if r else none) }}" data-reading="curr-{{ p.id }}"></td>
+            <td style="width:26%"><input class="input" type="number" step="0.01" inputmode="decimal" name="previous_{{ p.id }}" value="{{ num_val(prev_val) }}" data-reading="prev-{{ p.id }}" aria-label="Previous reading for {{ p.name }}"></td>
+            <td style="width:26%"><input class="input" type="number" step="0.01" inputmode="decimal" name="current_{{ p.id }}" value="{{ num_val(r.reading_current if r else none) }}" data-reading="curr-{{ p.id }}" aria-label="Current reading for {{ p.name }}"></td>
             <td class="cell-usage" data-usage-for="{{ p.id }}">{{ '{:,.2f}'.format(r.usage() if r else 0) }}</td>
             {% if usage_split_total %}<td class="num" style="font-variant-numeric:tabular-nums"><span data-usage-share-for="{{ p.id }}">{{ '{:,.2f}'.format(usage_share_base.get(p.id, 0)) }}</span></td>{% endif %}
           </tr>
@@ -146,20 +147,20 @@
         <div class="meter-ledger-usage"><span data-usage-for="{{ p.id }}">{{ '{:,.2f}'.format(r.usage() if r else 0) }}</span><span class="unit">kWh</span></div>
         {% if usage_split_total %}<div class="card-meta">Base cost ₱<span data-usage-share-for="{{ p.id }}">{{ '{:,.2f}'.format(usage_share_base.get(p.id, 0)) }}</span></div>{% endif %}
         <div class="meter-ledger-inputs">
-          <div class="field"><label>Previous</label><input class="input" type="number" step="0.01" value="{{ num_val(prev_val) }}" data-mirror="prev-{{ p.id }}"></div>
-          <div class="field"><label>Current</label><input class="input" type="number" step="0.01" value="{{ num_val(r.reading_current if r else none) }}" data-mirror="curr-{{ p.id }}"></div>
+          <div class="field"><label for="ledger-prev-{{ p.id }}">Previous</label><input id="ledger-prev-{{ p.id }}" class="input" type="number" step="0.01" inputmode="decimal" value="{{ num_val(prev_val) }}" data-mirror="prev-{{ p.id }}"></div>
+          <div class="field"><label for="ledger-curr-{{ p.id }}">Current</label><input id="ledger-curr-{{ p.id }}" class="input" type="number" step="0.01" inputmode="decimal" value="{{ num_val(r.reading_current if r else none) }}" data-mirror="curr-{{ p.id }}"></div>
         </div>
       </div>
       {% endfor %}
     </div>
     <div class="form-actions">
       <button class="btn btn-primary" type="submit">
-        <svg width="15" height="15"><use href="#icon-save"/></svg>
+        <svg width="15" height="15" aria-hidden="true"><use href="#icon-save"/></svg>
         Save Readings
       </button>
       {% if request.args.get('saved') %}
-      <span class="save-confirm" id="save-confirm">
-        <svg width="15" height="15"><use href="#icon-check"/></svg>
+      <span class="save-confirm" id="save-confirm" role="status" aria-live="polite">
+        <svg width="15" height="15" aria-hidden="true"><use href="#icon-check"/></svg>
         Readings saved
       </span>
       {% endif %}
@@ -171,21 +172,21 @@
     <span class="mini-label">Meter photo</span>
     {% if reading_photo_id %}
     <a class="photo-thumb" href="{{ url_for('months.reading_photo_view', bill_id=bill.id) }}" target="_blank" rel="noopener" title="Open meter photo">
-      <img src="{{ url_for('months.reading_photo_view', bill_id=bill.id) }}" alt="Meter photo">
+      <img src="{{ url_for('months.reading_photo_view', bill_id=bill.id) }}" alt="Meter photo" width="72" height="52" loading="lazy" decoding="async">
     </a>
     {% endif %}
     {% if not bill.archived %}
     <form method="post" action="{{ url_for('months.reading_photo_upload', bill_id=bill.id) }}" enctype="multipart/form-data" style="display:inline">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label class="btn btn-secondary btn-sm photo-upload-label">
-        <input type="file" name="photo" accept="image/*" data-photo-input hidden>
+        <input type="file" name="photo" accept="image/*" data-photo-input class="visually-hidden">
         {{ 'Replace photo' if reading_photo_id else 'Add photo' }}
       </label>
     </form>
     {% if reading_photo_id %}
     <form method="post" action="{{ url_for('months.reading_photo_delete', bill_id=bill.id) }}" style="display:inline" onsubmit="return confirm('Remove the meter photo?')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
+      <button class="btn btn-ghost btn-sm" type="submit">Remove <span class="visually-hidden">meter photo</span></button>
     </form>
     {% endif %}
     {% elif not reading_photo_id %}
@@ -198,25 +199,26 @@
 <section class="card blueprint elev-sm detail-section">
   <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
   <div class="section-head">
-    <svg class="icon icon-lg icon-accent"><use href="#icon-users"/></svg>
-    <h3>Month Participants</h3>
+    <svg class="icon icon-lg icon-accent" aria-hidden="true"><use href="#icon-users"/></svg>
+    <h2>Month Participants</h2>
   </div>
   {% if not bill.archived %}
   <form method="post" action="{{ url_for('months.participants_create', bill_id=bill.id) }}" class="link-row">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <select name="participant_id" class="input">
+    <label for="link-participant-select" class="visually-hidden">Link participant</label>
+    <select id="link-participant-select" name="participant_id" class="input">
       <option value="">Link participant…</option>
       {% for p in participants if p.id not in member_ids %}
       <option value="{{ p.id }}">{{ p.name }}</option>
       {% endfor %}
     </select>
-    <button class="btn btn-primary btn-icon" type="submit" title="Add participant">
-      <svg width="18" height="18"><use href="#icon-plus"/></svg>
+    <button class="btn btn-primary btn-icon" type="submit" title="Add participant" aria-label="Add participant">
+      <svg width="18" height="18" aria-hidden="true"><use href="#icon-plus"/></svg>
     </button>
   </form>
   {% endif %}
   <table class="table">
-    <thead><tr><th>Participant</th><th class="num">Actions</th></tr></thead>
+    <thead><tr><th scope="col">Participant</th><th scope="col" class="num">Actions</th></tr></thead>
     <tbody>
       {% for p in members %}
       <tr>
@@ -226,8 +228,8 @@
           <form method="post" action="{{ url_for('months.participants_delete', bill_id=bill.id, pid=p.id) }}" style="display:inline" onsubmit="return confirm('Unlink {{ p.name }} from this month?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn btn-secondary" type="submit" style="color:var(--color-accent-700)">
-              <svg width="14" height="14"><use href="#icon-delete"/></svg>
-              Remove
+              <svg width="14" height="14" aria-hidden="true"><use href="#icon-delete"/></svg>
+              Remove <span class="visually-hidden">{{ p.name }}</span>
             </button>
           </form>
           {% else %}
@@ -244,8 +246,8 @@
 <section class="card blueprint elev-sm detail-section">
   <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
   <div class="section-head">
-    <svg class="icon icon-lg icon-accent"><use href="#icon-wrench"/></svg>
-    <h3>Per-Component Adjustments</h3>
+    <svg class="icon icon-lg icon-accent" aria-hidden="true"><use href="#icon-wrench"/></svg>
+    <h2>Per-Component Adjustments</h2>
   </div>
 
   {% if not components %}
@@ -265,7 +267,7 @@
       {% if bill.archived %}
       <div class="adjust-head">
         <div class="adjust-title">
-          <h4>{{ comp.name }}</h4>
+          <h3>{{ comp.name }}</h3>
           <span class="text-muted" style="font-size:13px">{{ method_desc.get(comp.split_method, comp.split_method) }}</span>
         </div>
         <div class="cell-total">₱{{ '{:,.2f}'.format(comp.amount|float) }}</div>
@@ -276,12 +278,12 @@
         {% for ph_id in comp_photo_ids %}
         <span class="photo-item">
           <a class="photo-thumb" href="{{ url_for('components.photo_view', bill_id=bill.id, component_id=comp.id, photo_id=ph_id) }}" target="_blank" rel="noopener" title="Open full size">
-            <img src="{{ url_for('components.photo_view', bill_id=bill.id, component_id=comp.id, photo_id=ph_id) }}" alt="{{ comp.name }} bill photo {{ loop.index }}">
+            <img src="{{ url_for('components.photo_view', bill_id=bill.id, component_id=comp.id, photo_id=ph_id) }}" alt="{{ comp.name }} bill photo {{ loop.index }}" width="72" height="52" loading="lazy" decoding="async">
           </a>
           {% if not bill.archived %}
           <form method="post" action="{{ url_for('components.photo_delete', bill_id=bill.id, component_id=comp.id, photo_id=ph_id) }}" style="display:inline" onsubmit="return confirm('Remove this photo from {{ comp.name }}?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
+            <button class="btn btn-ghost btn-sm" type="submit">Remove <span class="visually-hidden">{{ comp.name }} photo {{ loop.index }}</span></button>
           </form>
           {% endif %}
         </span>
@@ -290,7 +292,7 @@
         <form method="post" action="{{ url_for('components.photo_upload', bill_id=bill.id, component_id=comp.id) }}" enctype="multipart/form-data" style="display:inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <label class="btn btn-secondary btn-sm photo-upload-label">
-            <input type="file" name="photo" accept="image/*" data-photo-input hidden>
+            <input type="file" name="photo" accept="image/*" data-photo-input class="visually-hidden">
             Add photo
           </label>
         </form>
@@ -303,13 +305,13 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="adjust-head">
           <div class="adjust-title">
-            <h4>{{ comp.name }}</h4>
+            <h3>{{ comp.name }}</h3>
             <span class="text-muted" style="font-size:13px">{{ method_desc.get(comp.split_method, comp.split_method) }}</span>
           </div>
           <div class="adjust-controls">
             <div class="field adjust-total">
-              <label>Bill total</label>
-              <input class="input" type="number" step="0.01" min="0" name="amount" value="{{ '%.2f'|format(comp.amount|float) }}" data-bill-total disabled>
+              <label for="comp-amount-{{ comp.id }}">Bill total</label>
+              <input id="comp-amount-{{ comp.id }}" class="input" type="number" step="0.01" min="0" inputmode="decimal" name="amount" value="{{ '%.2f'|format(comp.amount|float) }}" data-bill-total disabled>
             </div>
             <div class="field">
               <label>Split method</label>
@@ -327,14 +329,14 @@
           <div class="sum-line" data-sum-line>
             <span class="sum-label">Sum:</span>
             <span class="sum-value" data-sum-value>—</span>
-            <span class="sum-check"><svg width="15" height="15"><use href="#icon-check"/></svg></span>
+            <span class="sum-check" aria-hidden="true"><svg width="15" height="15"><use href="#icon-check"/></svg></span>
           </div>
           <div class="share-grid">
             {% set dist = comp.distribution or {} %}
             {% for p in members %}
             <div class="share-row">
-              <span class="share-name">{{ p.name }}</span>
-              <input class="input" type="number" step="0.01" min="0" name="dist_{{ p.id }}" value="{{ dist.get(p.id|string, dist.get(p.id, '')) }}" data-share-input>
+              <label class="share-name" for="comp-dist-{{ comp.id }}-{{ p.id }}">{{ p.name }}</label>
+              <input id="comp-dist-{{ comp.id }}-{{ p.id }}" class="input" type="number" step="0.01" min="0" inputmode="decimal" name="dist_{{ p.id }}" value="{{ dist.get(p.id|string, dist.get(p.id, '')) }}" data-share-input>
               <span class="share-derived" data-share-derived></span>
             </div>
             {% endfor %}
@@ -352,12 +354,12 @@
         {% for ph_id in comp_photo_ids %}
         <span class="photo-item">
           <a class="photo-thumb" href="{{ url_for('components.photo_view', bill_id=bill.id, component_id=comp.id, photo_id=ph_id) }}" target="_blank" rel="noopener" title="Open full size">
-            <img src="{{ url_for('components.photo_view', bill_id=bill.id, component_id=comp.id, photo_id=ph_id) }}" alt="{{ comp.name }} bill photo {{ loop.index }}">
+            <img src="{{ url_for('components.photo_view', bill_id=bill.id, component_id=comp.id, photo_id=ph_id) }}" alt="{{ comp.name }} bill photo {{ loop.index }}" width="72" height="52" loading="lazy" decoding="async">
           </a>
           {% if not bill.archived %}
           <form method="post" action="{{ url_for('components.photo_delete', bill_id=bill.id, component_id=comp.id, photo_id=ph_id) }}" style="display:inline" onsubmit="return confirm('Remove this photo from {{ comp.name }}?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
+            <button class="btn btn-ghost btn-sm" type="submit">Remove <span class="visually-hidden">{{ comp.name }} photo {{ loop.index }}</span></button>
           </form>
           {% endif %}
         </span>
@@ -366,7 +368,7 @@
         <form method="post" action="{{ url_for('components.photo_upload', bill_id=bill.id, component_id=comp.id) }}" enctype="multipart/form-data" style="display:inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <label class="btn btn-secondary btn-sm photo-upload-label">
-            <input type="file" name="photo" accept="image/*" data-photo-input hidden>
+            <input type="file" name="photo" accept="image/*" data-photo-input class="visually-hidden">
             Add photo
           </label>
         </form>
@@ -396,10 +398,10 @@
   {% endfor %}
   {% if redis_entries %}
   <div class="adjust-custom">
-    <h5 style="margin:0">Advanced redistribution</h5>
-    <div class="table-scroll">
+    <h4 style="margin:0">Advanced redistribution</h4>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Advanced redistribution">
       <table class="table">
-        <thead><tr><th>Component</th><th>Participant</th><th>Mode</th><th>Redistributed to</th><th>Notes</th></tr></thead>
+        <thead><tr><th scope="col">Component</th><th scope="col">Participant</th><th scope="col">Mode</th><th scope="col">Redistributed to</th><th scope="col">Notes</th></tr></thead>
         <tbody>
           {% for comp, p, rule, adj in redis_entries %}
           <tr>
@@ -470,14 +472,14 @@
       <table class="table">
         <thead>
           <tr>
-            <th>Participant</th>
-            <th>Redistribution <button type="button" class="linklike comp-adj-toggle-all" data-comp="*" aria-expanded="false"><span class="adj-toggle-icon" aria-hidden="true">▸</span> Details</button></th>
+            <th scope="col">Participant</th>
+            <th scope="col">Redistribution <button type="button" class="linklike comp-adj-toggle-all" data-comp="*" aria-expanded="false"><span class="adj-toggle-icon" aria-hidden="true">▸</span> Details</button></th>
           </tr>
         </thead>
         <tbody>
         {% for comp in components %}
           <tr>
-            <th colspan="2" class="group-header"><strong>{{ comp.name }}</strong> <span class="muted">— {{ method_desc.get(comp.split_method, comp.split_method) }}</span> <button type="button" class="linklike comp-adj-toggle" data-comp="{{ comp.id }}" aria-expanded="false"><span class="adj-toggle-icon" aria-hidden="true">▸</span> Toggle details</button></th>
+            <th colspan="2" scope="colgroup" class="group-header"><strong>{{ comp.name }}</strong> <span class="muted">— {{ method_desc.get(comp.split_method, comp.split_method) }}</span> <button type="button" class="linklike comp-adj-toggle" data-comp="{{ comp.id }}" aria-expanded="false"><span class="adj-toggle-icon" aria-hidden="true">▸</span> Toggle details</button></th>
           </tr>
           {% for p in members %}
           {% set adj = (comp_adjustments.get(comp.id) or {}).get(p.id) or {} %}
@@ -490,7 +492,7 @@
               </div>
               <div class="comp-redis-box" data-panel="comp-{{ comp.id }}-{{ p.id }}" style="display:none;">
                 <div style="display:flex; gap:var(--space-2); align-items:center; flex-wrap:wrap; margin-bottom:var(--space-2);">
-                  <select name="mode_comp_{{ comp.id }}_{{ p.id }}" id="mode_comp_{{ comp.id }}_{{ p.id }}">
+                  <select name="mode_comp_{{ comp.id }}_{{ p.id }}" id="mode_comp_{{ comp.id }}_{{ p.id }}" aria-label="Redistribution mode for {{ p.name }} on {{ comp.name }}">
                     <option value="" {% if not rule.get('mode') %}selected{% endif %}>— None —</option>
                     <option value="percent" {% if rule.get('mode') == 'percent' %}selected{% endif %}>Percent</option>
                     <option value="amount" {% if rule.get('mode') == 'amount' %}selected{% endif %}>Amount</option>
@@ -499,9 +501,9 @@
                 </div>
                 <div class="redis-grid" style="display:grid; grid-template-columns: auto auto auto; gap:var(--space-1) var(--space-3); margin-left:var(--space-3);">
                   {% for t in members %}
-                  <label><small>{{ t.name }}{% if t.id == p.id %} (self){% endif %}</small></label>
+                  <label for="redis_comp_{{ comp.id }}_{{ p.id }}_{{ t.id }}"><small>{{ t.name }}{% if t.id == p.id %} (self){% endif %}</small></label>
                   {% set targets = rule.get('targets') or {} %}
-                  <input type="number" step="0.01" min="0" name="redis_comp_{{ comp.id }}_{{ p.id }}_{{ t.id }}" id="redis_comp_{{ comp.id }}_{{ p.id }}_{{ t.id }}" value="{{ targets.get(t.id) or targets.get(t.id|string) or '' }}" placeholder="0" style="width:6rem;">
+                  <input type="number" step="0.01" min="0" inputmode="decimal" name="redis_comp_{{ comp.id }}_{{ p.id }}_{{ t.id }}" id="redis_comp_{{ comp.id }}_{{ p.id }}_{{ t.id }}" value="{{ targets.get(t.id) or targets.get(t.id|string) or '' }}" placeholder="0" style="width:6rem;">
                   <span class="redis-computed muted" data-computed="comp-{{ comp.id }}-{{ p.id }}-{{ t.id }}"><small></small></span>
                   {% endfor %}
                 </div>
@@ -529,20 +531,20 @@
 <section class="card blueprint elev-sm detail-section">
   <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
   <div class="section-head">
-    <svg class="icon icon-lg icon-accent"><use href="#icon-dollar"/></svg>
-    <h3>Contributions</h3>
+    <svg class="icon icon-lg icon-accent" aria-hidden="true"><use href="#icon-dollar"/></svg>
+    <h2>Contributions</h2>
   </div>
   {% if components and dynamic_contributions %}
   <p class="text-muted" style="font-size:13px;margin:0">Totals reflect your dynamic components. The PDF export uses these columns.</p>
   {% set grand = components|map(attribute='amount')|sum %}
 
-  <div class="table-scroll when-grid">
+  <div class="table-scroll when-grid" tabindex="0" role="region" aria-label="Contributions">
     <table class="table">
       <thead>
         <tr>
-          <th>Participant</th>
-          {% for comp in components %}<th class="num">{{ comp.name }}</th>{% endfor %}
-          <th class="num">Total</th>
+          <th scope="col">Participant</th>
+          {% for comp in components %}<th scope="col" class="num">{{ comp.name }}</th>{% endfor %}
+          <th scope="col" class="num">Total</th>
         </tr>
       </thead>
       <tbody>
@@ -601,12 +603,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/month-detail.js') }}"></script>
-<script src="{{ url_for('static', filename='js/industry.js') }}"></script>
-<script>
-initMonthDetail(
-  {{ (components or [])|map(attribute="id")|list|tojson|safe }},
-  {{ (dynamic_base_maps or {})|tojson|safe }}
-);
-</script>
+<script type="application/json" id="month-detail-config">{{ {'componentIds': (components or [])|map(attribute='id')|list, 'dynamicBaseMaps': dynamic_base_maps or {}}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/month-detail.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/industry.js') }}" defer></script>
 {% endblock %}

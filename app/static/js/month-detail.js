@@ -9,10 +9,23 @@
  * @param {Object} dynamicBaseMaps - Map of component ID to participant base values
  */
 function initMonthDetail(componentIds, dynamicBaseMaps) {
-  document.addEventListener('DOMContentLoaded', function() {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() {
+      wireDynamicAdjustments(componentIds, dynamicBaseMaps);
+    });
+  } else {
     wireDynamicAdjustments(componentIds, dynamicBaseMaps);
-  });
+  }
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+  const configEl = document.getElementById('month-detail-config');
+  if (!configEl) return;
+  try {
+    const cfg = JSON.parse(configEl.textContent);
+    wireDynamicAdjustments(cfg.componentIds || [], cfg.dynamicBaseMaps || {});
+  } catch (e) { /* ignore invalid config */ }
+});
 
 /**
  * Format a number to 2 decimal places

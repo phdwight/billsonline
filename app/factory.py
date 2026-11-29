@@ -1,5 +1,5 @@
 """Flask application factory."""
-from flask import Flask
+from flask import Flask, request
 from .config import Config
 from .extensions import db, migrate, csrf
 from .version import get_version
@@ -28,5 +28,25 @@ def create_app(config_object: type[Config] | None = None) -> Flask:
     @app.context_processor
     def inject_version():
         return {'app_version': get_version()}
+
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+        )
+        host_name = (request.host or "").split(":", 1)[0].strip("[]").lower()
+        is_https = (
+            request.is_secure
+            or request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https"
+        )
+        if is_https or host_name in ("localhost", "127.0.0.1", "::1"):
+            response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=()")
+        return response
 
     return app
