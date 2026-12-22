@@ -52,6 +52,12 @@
       "depends_on": ["templates_and_static", "reports", "settings_backup_restore"],
       "status": "built",
       "description": "Modern Web Guidance compliance updates: SRI/CORS/Referrer-Policy on Chart.js, Flask security response headers & hardened session cookie defaults, safe DOM construction with replaceChildren() replacing innerHTML sinks, Google Fonts moved from CSS @import to <link rel=preconnect/stylesheet>, deferred scripts, image dimensions/lazy-loading, unique page <title>s, skip-to-content link, fixed heading hierarchies, accessible decorative SVGs & icon-only buttons, explicit form labels & :user-invalid & visually-hidden file inputs & accent-color, keyboard-scrollable table regions with th[scope], accessible <progress> spinner, prefers-reduced-motion, rem typography + text-wrap, 100dvh, and non-overmatching :not(:disabled) button selectors"
+    },
+    {
+      "name": "monthly_total_consumption_display",
+      "depends_on": ["templates_and_static", "reports"],
+      "status": "built",
+      "description": "Display total monthly electricity consumption (kWh) across Home page month cards, Month Detail Meter Readings (Grid footer + Ledger summary, live-updating), and Reports page per-month consumption breakdown table under Total Consumption Trend"
     }
   ],
   "notes": "state.json reconstructed 2026-08-16 by ingesting the existing codebase (README v2.0.26, 296 passing tests, ~88% coverage); blueprint approved by user the same day and phase advanced to iterative_coding. Harness scaffolding (state.template.json + phases/*.md) created 2026-08-16 for progressive disclosure. Dev workflow: branch from develop, PR develop->main; verify runtime changes against the local Docker image (billsonline:local), not bare flask/uvicorn."
