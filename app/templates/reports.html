@@ -4,10 +4,10 @@
 <div class="kicker">Analytics</div>
 <h1>Reports</h1>
 
-<section class="card">
-  <h2>Contribution Trends</h2>
-  <p class="help-text">Select a date range to view each participant's share of contributions and electricity usage.</p>
-  
+<section class="card report-period-card">
+  <h2>Report Period</h2>
+  <p class="help-text">Select a billing range to compare household bills, electricity rates, and per-participant usage.</p>
+
   <form id="report-form" class="report-form">
     <div class="form-row">
       <div class="form-group">
@@ -19,7 +19,7 @@
           {% endfor %}
         </select>
       </div>
-      
+
       <div class="form-group">
         <label for="to-month">To:</label>
         <select id="to-month" name="to_month" required>
@@ -29,54 +29,60 @@
           {% endfor %}
         </select>
       </div>
-      
+
       <div class="form-group form-actions">
         <button type="submit" class="btn btn-primary">Generate Report</button>
       </div>
     </div>
   </form>
-  
+
   {% if not available_months %}
   <p class="notice">No monthly bills found. Create some bills first to generate reports.</p>
   {% endif %}
 </section>
 
+<section class="card chart-section" id="error-section" style="display: none;" role="alert">
+  <p class="error" id="error-message"></p>
+</section>
+
+<section class="report-kpis" id="report-kpis" aria-label="Period highlights" style="display: none;"></section>
+
 <section class="card chart-section" id="chart-section" style="display: none;">
-  <h2>Participant Contribution Share</h2>
+  <div>
+    <h2>Household Contributions</h2>
+    <p class="help-text">Total billed across all utility components and each participant's share.</p>
+  </div>
   <div class="chart-container">
     <canvas id="contributions-chart"></canvas>
   </div>
-  
   <div class="chart-summary" id="chart-summary"></div>
 </section>
 
 <section class="card chart-section" id="total-usage-section" style="display: none;">
-  <h2>Total Consumption Trend</h2>
+  <div>
+    <h2>Electricity Usage &amp; Rate Trend</h2>
+    <p class="help-text">Compare total kWh against effective ₱/kWh to separate usage shifts from rate changes.</p>
+  </div>
   <div class="chart-container">
     <canvas id="total-usage-chart"></canvas>
   </div>
-  <div class="chart-summary" id="total-usage-summary"></div>
 </section>
 
 <section class="card chart-section" id="participant-usage-section" style="display: none;">
-  <h2>Participant Consumption Trend</h2>
+  <div class="report-card-head">
+    <div>
+      <h2>Per-Participant Electricity Consumption</h2>
+      <p class="help-text">Track who drove consumption each month and compare individual share against total bills.</p>
+    </div>
+    <div class="seg" id="usage-mode-seg" role="radiogroup" aria-label="Consumption chart style">
+      <label class="seg-opt"><input type="radio" name="bo-usage-mode" value="lines" checked>Lines</label>
+      <label class="seg-opt"><input type="radio" name="bo-usage-mode" value="stacked">Stacked</label>
+    </div>
+  </div>
   <div class="chart-container">
     <canvas id="participant-usage-chart"></canvas>
   </div>
   <div class="chart-summary" id="participant-usage-summary"></div>
-</section>
-
-<section class="card chart-section" id="usage-chart-section" style="display: none;">
-  <h2>Electricity Consumption (kWh)</h2>
-  <div class="chart-container">
-    <canvas id="usage-chart"></canvas>
-  </div>
-  
-  <div class="chart-summary" id="usage-summary"></div>
-</section>
-
-<section class="card" id="error-section" style="display: none;" role="alert">
-  <p class="error" id="error-message"></p>
 </section>
 
 {% endblock %}
@@ -92,29 +98,66 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
   const form = document.getElementById('report-form');
+  const kpiStrip = document.getElementById('report-kpis');
   const chartSection = document.getElementById('chart-section');
   const totalUsageSection = document.getElementById('total-usage-section');
   const participantUsageSection = document.getElementById('participant-usage-section');
-  const usageChartSection = document.getElementById('usage-chart-section');
+  const usageModeSeg = document.getElementById('usage-mode-seg');
   const errorSection = document.getElementById('error-section');
   const errorMessage = document.getElementById('error-message');
   const chartSummary = document.getElementById('chart-summary');
-  const totalUsageSummary = document.getElementById('total-usage-summary');
   const participantUsageSummary = document.getElementById('participant-usage-summary');
-  const usageSummary = document.getElementById('usage-summary');
 
   let chart = null;
   let totalUsageChart = null;
   let participantUsageChart = null;
-  let usageChart = null;
+  let lastReportData = null;
 
-  function clearParticipantUsage() {
+  let usageChartMode = 'lines';
+  try {
+    usageChartMode = localStorage.getItem('bo-usage-chart-mode') === 'stacked' ? 'stacked' : 'lines';
+  } catch (e) { /* private mode */ }
+  const initialModeRadio = usageModeSeg.querySelector(`input[value="${usageChartMode}"]`);
+  if (initialModeRadio) initialModeRadio.checked = true;
+
+  usageModeSeg.addEventListener('change', function(e) {
+    if (e.target.name !== 'bo-usage-mode') return;
+    usageChartMode = e.target.value === 'stacked' ? 'stacked' : 'lines';
+    try { localStorage.setItem('bo-usage-chart-mode', usageChartMode); } catch (err) { /* ignore */ }
+    if (lastReportData && lastReportData.usage_datasets && lastReportData.usage_datasets.length > 0) {
+      renderParticipantUsageChart(lastReportData, usageChartMode);
+    }
+  });
+
+  function fmtPhp(value) {
+    return `₱${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function clearUsageSections() {
+    totalUsageSection.style.display = 'none';
     participantUsageSection.style.display = 'none';
     participantUsageSummary.replaceChildren();
+    if (totalUsageChart) {
+      totalUsageChart.destroy();
+      totalUsageChart = null;
+    }
     if (participantUsageChart) {
       participantUsageChart.destroy();
       participantUsageChart = null;
     }
+  }
+
+  function clearAllReports() {
+    kpiStrip.style.display = 'none';
+    kpiStrip.replaceChildren();
+    chartSection.style.display = 'none';
+    chartSummary.replaceChildren();
+    if (chart) {
+      chart.destroy();
+      chart = null;
+    }
+    clearUsageSections();
+    lastReportData = null;
   }
 
   // Auto-select the full available range so the report renders on first visit
@@ -130,51 +173,52 @@ document.addEventListener('DOMContentLoaded', function() {
     const latest = realOptionsTo[0];
     fromSelectInit.value = earliest.value;
     toSelectInit.value = latest.value;
-    // Trigger the existing submit handler to render the chart immediately.
     requestAnimationFrame(() => form.requestSubmit());
   }
-  
-  // Validate date range
+
   function validateRange() {
     const fromSelect = document.getElementById('from-month');
     const toSelect = document.getElementById('to-month');
-    
+
     if (!fromSelect.value || !toSelect.value) return true;
-    
+
     const fromOption = fromSelect.selectedOptions[0];
     const toOption = toSelect.selectedOptions[0];
-    
+
     const fromDate = new Date(fromOption.dataset.year, fromOption.dataset.month - 1);
     const toDate = new Date(toOption.dataset.year, toOption.dataset.month - 1);
-    
+
     if (fromDate > toDate) {
       errorMessage.textContent = 'Start date must be before or equal to end date.';
       errorSection.style.display = 'block';
       return false;
     }
-    
+
     errorSection.style.display = 'none';
     return true;
   }
-  
+
   form.addEventListener('submit', async function(e) {
     e.preventDefault();
-    
-    if (!validateRange()) return;
-    
+
+    if (!validateRange()) {
+      clearAllReports();
+      return;
+    }
+
     const fromSelect = document.getElementById('from-month');
     const toSelect = document.getElementById('to-month');
-    
+
     const fromOption = fromSelect.selectedOptions[0];
     const toOption = toSelect.selectedOptions[0];
-    
+
     const params = new URLSearchParams({
       from_year: fromOption.dataset.year,
       from_month: fromOption.dataset.month,
       to_year: toOption.dataset.year,
-      to_month: toOption.dataset.month
+      to_month: toOption.dataset.month,
     });
-    
+
     try {
       const response = await fetch(`/reports/data?${params}`, {
         signal: AbortSignal.timeout(15000),
@@ -183,43 +227,46 @@ document.addEventListener('DOMContentLoaded', function() {
         throw new Error(`HTTP ${response.status}`);
       }
       const data = await response.json();
-      
+
       if (data.error) {
         errorMessage.textContent = data.error;
         errorSection.style.display = 'block';
-        chartSection.style.display = 'none';
-        totalUsageSection.style.display = 'none';
-        clearParticipantUsage();
-        usageChartSection.style.display = 'none';
+        clearAllReports();
         return;
       }
-      
-      if (data.labels.length === 0) {
+
+      if (!data.labels || data.labels.length === 0) {
         errorMessage.textContent = 'No data found for the selected range.';
         errorSection.style.display = 'block';
-        chartSection.style.display = 'none';
-        totalUsageSection.style.display = 'none';
-        clearParticipantUsage();
-        usageChartSection.style.display = 'none';
+        clearAllReports();
         return;
       }
-      
+
       errorSection.style.display = 'none';
+      lastReportData = data;
+
+      const hasUsage = Boolean(data.usage_datasets && data.usage_datasets.length > 0);
+      const totals = (data.usage_totals && data.usage_totals.length === data.labels.length)
+        ? data.usage_totals.map(v => Number(v || 0))
+        : data.labels.map((_, i) =>
+            hasUsage
+              ? +data.usage_datasets.reduce((sum, ds) => sum + Number((Array.isArray(ds.data) ? ds.data : [])[i] || 0), 0).toFixed(2)
+              : 0);
+      const rates = Array.isArray(data.usage_rates) ? data.usage_rates : [];
+
+      renderKpis(data, totals, rates);
+
+      // 1. Household Contributions pie + summary
       chartSection.style.display = 'block';
-      
-      // Destroy existing chart if any
       if (chart) {
         chart.destroy();
+        chart = null;
       }
-      
-      // Pie: each participant's share of the total contributions in range.
-      // Slices sorted largest-first; slice color = the participant's stable
-      // series color; 2px surface-colored gaps separate slices.
-      const shares = data.datasets
+      const shares = (data.datasets || [])
         .map(ds => ({
           label: ds.label,
           color: ds.borderColor,
-          total: ds.data.reduce((a, b) => a + b, 0),
+          total: (Array.isArray(ds.data) ? ds.data : []).reduce((a, b) => a + Number(b || 0), 0),
         }))
         .filter(s => s.total > 0)
         .sort((a, b) => b.total - a.total);
@@ -235,7 +282,7 @@ document.addEventListener('DOMContentLoaded', function() {
             backgroundColor: shares.map(s => s.color),
             borderColor: '#f2f2f3',
             borderWidth: 2,
-          }]
+          }],
         },
         options: {
           responsive: true,
@@ -245,47 +292,39 @@ document.addEventListener('DOMContentLoaded', function() {
               position: 'right',
               labels: {
                 usePointStyle: true,
-                padding: 16
-              }
+                padding: 16,
+              },
             },
             title: {
               display: true,
               text: 'Share of Total Contributions (selected range)',
-              font: {
-                size: 16
-              }
+              font: { size: 16 },
             },
             tooltip: {
               callbacks: {
                 label: function(context) {
                   const pct = shareSum ? (context.parsed / shareSum * 100).toFixed(1) : '0.0';
-                  return `${context.label}: ₱${context.parsed.toFixed(2)} (${pct}%)`;
-                }
-              }
-            }
-          }
-        }
+                  return `${context.label}: ${fmtPhp(context.parsed)} (${pct}%)`;
+                },
+              },
+            },
+          },
+        },
       });
-      
-      // Generate summary
       generateSummary(data);
-      
-      // Total kWh per month — single-series line
-      if (data.usage_datasets && data.usage_datasets.length > 0) {
+
+      // 2. Electricity Usage & Rate Trend + 3. Per-Participant Electricity Consumption
+      if (hasUsage) {
         totalUsageSection.style.display = 'block';
         if (totalUsageChart) {
           totalUsageChart.destroy();
+          totalUsageChart = null;
         }
-        const totals = (data.usage_totals && data.usage_totals.length === data.labels.length)
-          ? data.usage_totals
-          : data.labels.map((_, i) =>
-              +data.usage_datasets.reduce((sum, ds) => sum + (ds.data[i] || 0), 0).toFixed(2));
-        const rates = data.usage_rates || [];
         const totalCtx = document.getElementById('total-usage-chart').getContext('2d');
         totalUsageChart = new Chart(totalCtx, {
           type: 'line',
           data: {
-            labels: data.labels,
+            labels: [...data.labels],
             datasets: [
               {
                 label: 'Total kWh',
@@ -297,7 +336,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 pointHoverRadius: 6,
                 fill: false,
                 tension: 0.1,
-                yAxisID: 'yKwh'
+                yAxisID: 'yKwh',
               },
               {
                 label: 'Cost per kWh (₱)',
@@ -311,81 +350,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 fill: false,
                 tension: 0.1,
                 spanGaps: false,
-                yAxisID: 'yRate'
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { intersect: false, mode: 'index' },
-            plugins: {
-              legend: {
-                position: 'top',
-                labels: { usePointStyle: true, padding: 20 }
+                yAxisID: 'yRate',
               },
-              title: {
-                display: true,
-                text: 'Total Electricity Consumption & Cost per kWh',
-                font: { size: 16 }
-              },
-              tooltip: {
-                callbacks: {
-                  label: function(context) {
-                    if (context.dataset.yAxisID === 'yRate') {
-                      return context.parsed.y == null ? 'Cost: no usage recorded'
-                        : `Cost: ₱${context.parsed.y.toFixed(2)}/kWh`;
-                    }
-                    return `Total: ${context.parsed.y.toFixed(1)} kWh`;
-                  }
-                }
-              }
-            },
-            scales: {
-              yKwh: {
-                position: 'right',
-                beginAtZero: true,
-                title: { display: true, text: 'Consumption (kWh)' },
-                ticks: { callback: function(value) { return value.toFixed(0) + ' kWh'; } }
-              },
-              yRate: {
-                position: 'left',
-                beginAtZero: true,
-                grid: { drawOnChartArea: false },
-                title: { display: true, text: '₱ per kWh' },
-                ticks: { callback: function(value) { return '₱' + value.toFixed(0); } }
-              },
-              x: {
-                title: { display: true, text: 'Month' }
-              }
-            }
-          }
-        });
-        generateMonthlyUsageSummary(data, totals, rates);
-
-        // Per-participant monthly kWh trend — multi-line chart (fresh copies so
-        // the stacked bar chart below keeps its own bar dataset properties)
-        participantUsageSection.style.display = 'block';
-        if (participantUsageChart) {
-          participantUsageChart.destroy();
-        }
-        const participantLineDatasets = data.usage_datasets.map(ds => ({
-          label: ds.label,
-          data: Array.isArray(ds.data) ? [...ds.data] : [],
-          borderColor: ds.borderColor,
-          backgroundColor: ds.backgroundColor,
-          borderWidth: 2,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          fill: false,
-          tension: 0.1,
-        }));
-        const participantUsageCtx = document.getElementById('participant-usage-chart').getContext('2d');
-        participantUsageChart = new Chart(participantUsageCtx, {
-          type: 'line',
-          data: {
-            labels: data.labels,
-            datasets: participantLineDatasets,
+            ],
           },
           options: {
             responsive: true,
@@ -398,129 +365,250 @@ document.addEventListener('DOMContentLoaded', function() {
               },
               title: {
                 display: true,
-                text: 'Electricity Consumption per Participant by Month',
+                text: 'Total Electricity Consumption & Cost per kWh',
                 font: { size: 16 },
               },
               tooltip: {
                 callbacks: {
                   label: function(context) {
-                    const val = context.parsed.y ?? 0;
-                    return `${context.dataset.label}: ${val.toFixed(1)} kWh`;
-                  },
-                  footer: function(tooltipItems) {
-                    const total = tooltipItems.reduce((sum, item) => sum + (item.parsed.y ?? 0), 0);
-                    return `Total: ${total.toFixed(1)} kWh`;
+                    if (context.dataset.yAxisID === 'yRate') {
+                      return context.parsed.y == null
+                        ? 'Cost: no usage recorded'
+                        : `Cost: ${fmtPhp(context.parsed.y)}/kWh`;
+                    }
+                    return `Total: ${(context.parsed.y ?? 0).toFixed(1)} kWh`;
                   },
                 },
               },
             },
             scales: {
-              x: {
-                title: { display: true, text: 'Month' },
-              },
-              y: {
+              yKwh: {
+                position: 'right',
                 beginAtZero: true,
                 title: { display: true, text: 'Consumption (kWh)' },
                 ticks: { callback: function(value) { return value.toFixed(0) + ' kWh'; } },
               },
-            },
-          },
-        });
-        generateParticipantMonthlyUsageSummary(data, totals);
-      } else {
-        totalUsageSection.style.display = 'none';
-        totalUsageSummary.replaceChildren();
-        clearParticipantUsage();
-      }
-
-      // Create usage chart (stacked bar)
-      if (data.usage_datasets && data.usage_datasets.length > 0) {
-        usageChartSection.style.display = 'block';
-        
-        if (usageChart) {
-          usageChart.destroy();
-        }
-        
-        const usageCtx = document.getElementById('usage-chart').getContext('2d');
-        usageChart = new Chart(usageCtx, {
-          type: 'bar',
-          data: {
-            labels: data.labels,
-            datasets: data.usage_datasets
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: {
-              intersect: false,
-              mode: 'index'
-            },
-            plugins: {
-              legend: {
-                position: 'top',
-                labels: {
-                  usePointStyle: true,
-                  padding: 20
-                }
-              },
-              title: {
-                display: true,
-                text: 'Monthly Electricity Consumption by Participant',
-                font: {
-                  size: 16
-                }
-              },
-              tooltip: {
-                callbacks: {
-                  label: function(context) {
-                    return `${context.dataset.label}: ${context.parsed.y.toFixed(1)} kWh`;
-                  },
-                  footer: function(tooltipItems) {
-                    const total = tooltipItems.reduce((sum, item) => sum + item.parsed.y, 0);
-                    return `Total: ${total.toFixed(1)} kWh`;
-                  }
-                }
-              }
-            },
-            scales: {
-              x: {
-                stacked: true,
-                title: {
-                  display: true,
-                  text: 'Month'
-                }
-              },
-              y: {
-                stacked: true,
+              yRate: {
+                position: 'left',
                 beginAtZero: true,
-                title: {
-                  display: true,
-                  text: 'Consumption (kWh)'
-                },
-                ticks: {
-                  callback: function(value) {
-                    return value.toFixed(0) + ' kWh';
-                  }
-                }
-              }
-            }
-          }
+                grid: { drawOnChartArea: false },
+                title: { display: true, text: '₱ per kWh' },
+                ticks: { callback: function(value) { return '₱' + value.toFixed(0); } },
+              },
+              x: {
+                title: { display: true, text: 'Month' },
+              },
+            },
+          },
         });
-        
-        generateUsageSummary(data);
+
+        participantUsageSection.style.display = 'block';
+        renderParticipantUsageChart(data, usageChartMode);
+        generateUnifiedUsageTable(data, totals, rates);
       } else {
-        usageChartSection.style.display = 'none';
+        clearUsageSections();
       }
-      
     } catch (err) {
       errorMessage.textContent = 'Failed to fetch report data. Please try again.';
       errorSection.style.display = 'block';
-      chartSection.style.display = 'none';
-      totalUsageSection.style.display = 'none';
-      clearParticipantUsage();
-      usageChartSection.style.display = 'none';
+      clearAllReports();
     }
   });
+
+  function buildKpiCard(label, value, sub, isAccent) {
+    const card = document.createElement('div');
+    card.className = 'card blueprint elev-sm kpi-card';
+    for (const pos of ['tl', 'tr', 'bl', 'br']) {
+      const corner = document.createElement('i');
+      corner.className = `corner ${pos}`;
+      card.appendChild(corner);
+    }
+
+    const labelEl = document.createElement('div');
+    labelEl.className = 'kpi-label';
+    labelEl.textContent = label;
+    card.appendChild(labelEl);
+
+    const valueEl = document.createElement('div');
+    valueEl.className = isAccent ? 'kpi-value accent' : 'kpi-value';
+    valueEl.textContent = value;
+    card.appendChild(valueEl);
+
+    const subEl = document.createElement('div');
+    subEl.className = 'kpi-sub';
+    subEl.textContent = sub;
+    card.appendChild(subEl);
+
+    return card;
+  }
+
+  function renderKpis(data, totals, rates) {
+    const monthCount = data.labels.length;
+    const datasets = data.datasets || [];
+    const usageDatasets = data.usage_datasets || [];
+
+    const grandBill = datasets.reduce(
+      (sum, ds) => sum + (Array.isArray(ds.data) ? ds.data : []).reduce((a, b) => a + Number(b || 0), 0),
+      0,
+    );
+    const avgBill = monthCount ? grandBill / monthCount : 0;
+
+    const grandKwh = totals.reduce((sum, v) => sum + Number(v || 0), 0);
+    const avgKwh = monthCount ? grandKwh / monthCount : 0;
+
+    const validRates = [];
+    for (let i = 0; i < data.labels.length; i++) {
+      if (rates[i] != null) {
+        validRates.push({ label: data.labels[i], rate: Number(rates[i]) });
+      }
+    }
+    let rateValue = '—';
+    let rateSub = 'No usage-split bills';
+    if (validRates.length === 1) {
+      rateValue = `${fmtPhp(validRates[0].rate)}/kWh`;
+      rateSub = validRates[0].label;
+    } else if (validRates.length >= 2) {
+      const avgRate = validRates.reduce((s, r) => s + r.rate, 0) / validRates.length;
+      const first = validRates[0];
+      const last = validRates[validRates.length - 1];
+      rateValue = `${fmtPhp(avgRate)}/kWh`;
+      if (first.rate > 0) {
+        const pctDelta = ((last.rate - first.rate) / first.rate) * 100;
+        const clampedDelta = Math.abs(pctDelta) < 0.05 ? 0 : pctDelta;
+        const sign = clampedDelta > 0 ? '+' : '';
+        rateSub = `Latest ${fmtPhp(last.rate)} (${sign}${clampedDelta.toFixed(1)}%)`;
+      } else {
+        rateSub = `Latest ${fmtPhp(last.rate)} (${last.label})`;
+      }
+    }
+
+    let topLabel = 'Top Usage';
+    let topValue = '—';
+    let topSub = 'No recorded activity';
+    if (grandKwh > 0 && usageDatasets.length) {
+      const ranked = usageDatasets
+        .map(ds => ({
+          label: ds.label,
+          total: (Array.isArray(ds.data) ? ds.data : []).reduce((s, v) => s + Number(v || 0), 0),
+        }))
+        .sort((a, b) => b.total - a.total);
+      const top = ranked[0];
+      topLabel = 'Top Electricity User';
+      topValue = top.label;
+      topSub = `${top.total.toFixed(1)} kWh (${(top.total / grandKwh * 100).toFixed(1)}% of usage)`;
+    } else if (grandBill > 0 && datasets.length) {
+      const ranked = datasets
+        .map(ds => ({
+          label: ds.label,
+          total: (Array.isArray(ds.data) ? ds.data : []).reduce((s, v) => s + Number(v || 0), 0),
+        }))
+        .sort((a, b) => b.total - a.total);
+      const top = ranked[0];
+      topLabel = 'Top Contributor';
+      topValue = top.label;
+      topSub = `${fmtPhp(top.total)} (${(top.total / grandBill * 100).toFixed(1)}% of bills)`;
+    }
+
+    kpiStrip.replaceChildren(
+      buildKpiCard(
+        'Total Billed',
+        fmtPhp(grandBill),
+        `${monthCount} month${monthCount === 1 ? '' : 's'} · ${fmtPhp(avgBill)}/mo avg`,
+        false,
+      ),
+      buildKpiCard(
+        'Total Electricity',
+        `${grandKwh.toFixed(1)} kWh`,
+        grandKwh > 0 ? `${avgKwh.toFixed(1)} kWh/mo avg` : 'No usage recorded',
+        true,
+      ),
+      buildKpiCard('Avg Electricity Rate', rateValue, rateSub, false),
+      buildKpiCard(topLabel, topValue, topSub, false),
+    );
+    kpiStrip.style.display = 'grid';
+  }
+
+  function renderParticipantUsageChart(data, mode) {
+    if (participantUsageChart) {
+      participantUsageChart.destroy();
+      participantUsageChart = null;
+    }
+    const isStacked = mode === 'stacked';
+    const chartDatasets = (data.usage_datasets || []).map(ds => {
+      const copied = Array.isArray(ds.data) ? [...ds.data] : [];
+      if (isStacked) {
+        return {
+          label: ds.label,
+          data: copied,
+          backgroundColor: ds.backgroundColor,
+          borderColor: ds.borderColor,
+          borderWidth: 1,
+        };
+      }
+      return {
+        label: ds.label,
+        data: copied,
+        borderColor: ds.borderColor,
+        backgroundColor: ds.backgroundColor,
+        borderWidth: 2,
+        pointRadius: 4,
+        pointHoverRadius: 6,
+        fill: false,
+        tension: 0.1,
+      };
+    });
+
+    const participantCtx = document.getElementById('participant-usage-chart').getContext('2d');
+    participantUsageChart = new Chart(participantCtx, {
+      type: isStacked ? 'bar' : 'line',
+      data: {
+        labels: [...data.labels],
+        datasets: chartDatasets,
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { intersect: false, mode: 'index' },
+        plugins: {
+          legend: {
+            position: 'top',
+            labels: { usePointStyle: true, padding: 20 },
+          },
+          title: {
+            display: true,
+            text: isStacked
+              ? 'Monthly Electricity Consumption by Participant (Stacked)'
+              : 'Monthly Electricity Consumption by Participant',
+            font: { size: 16 },
+          },
+          tooltip: {
+            callbacks: {
+              label: function(context) {
+                const val = context.parsed.y ?? 0;
+                return `${context.dataset.label}: ${val.toFixed(1)} kWh`;
+              },
+              footer: function(tooltipItems) {
+                const total = tooltipItems.reduce((sum, item) => sum + (item.parsed.y ?? 0), 0);
+                return `Total: ${total.toFixed(1)} kWh`;
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            stacked: isStacked,
+            title: { display: true, text: 'Month' },
+          },
+          y: {
+            stacked: isStacked,
+            beginAtZero: true,
+            title: { display: true, text: 'Consumption (kWh)' },
+            ticks: { callback: function(value) { return value.toFixed(0) + ' kWh'; } },
+          },
+        },
+      },
+    });
+  }
 
   function buildSummaryTable(headingText, headingId, headers, rows, footerCells) {
     const heading = document.createElement('h3');
@@ -606,131 +694,50 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function generateSummary(data) {
-    if (!data.datasets.length) {
+    if (!data.datasets || !data.datasets.length) {
       chartSummary.replaceChildren();
       return;
     }
 
-    const grandTotal = data.datasets.reduce((sum, ds) => sum + ds.data.reduce((a, b) => a + b, 0), 0);
+    const grandTotal = data.datasets.reduce(
+      (sum, ds) => sum + (Array.isArray(ds.data) ? ds.data : []).reduce((a, b) => a + Number(b || 0), 0),
+      0,
+    );
     const rows = data.datasets.map(ds => {
-      const total = ds.data.reduce((a, b) => a + b, 0);
-      const avg = ds.data.length ? total / ds.data.length : 0;
-      const min = ds.data.length ? Math.min(...ds.data) : 0;
-      const max = ds.data.length ? Math.max(...ds.data) : 0;
+      const series = (Array.isArray(ds.data) ? ds.data : []).map(v => Number(v || 0));
+      const total = series.reduce((a, b) => a + b, 0);
+      const avg = series.length ? total / series.length : 0;
+      const min = series.length ? Math.min(...series) : 0;
+      const max = series.length ? Math.max(...series) : 0;
       const share = grandTotal ? (total / grandTotal * 100).toFixed(1) : '0.0';
       return {
         label: ds.label,
         color: ds.borderColor,
         cells: [
-          `₱${total.toFixed(2)}`,
+          fmtPhp(total),
           `${share}%`,
-          `₱${avg.toFixed(2)}`,
-          `₱${min.toFixed(2)}`,
-          `₱${max.toFixed(2)}`,
+          fmtPhp(avg),
+          fmtPhp(min),
+          fmtPhp(max),
         ],
       };
     });
 
     const nodes = buildSummaryTable(
-      'Summary',
+      'Contribution Summary',
       'contrib-summary-heading',
       ['Participant', 'Total', 'Share', 'Average', 'Min', 'Max'],
       rows,
       [
         { text: 'Grand Total' },
-        { text: `₱${grandTotal.toFixed(2)}` },
+        { text: fmtPhp(grandTotal) },
         { colSpan: 4 },
       ],
     );
     chartSummary.replaceChildren(...nodes);
   }
 
-  function generateUsageSummary(data) {
-    if (!data.usage_datasets || !data.usage_datasets.length) {
-      usageSummary.replaceChildren();
-      return;
-    }
-
-    let grandTotal = 0;
-    const rows = data.usage_datasets.map(ds => {
-      const total = ds.data.reduce((a, b) => a + b, 0);
-      const avg = ds.data.length ? total / ds.data.length : 0;
-      const min = ds.data.length ? Math.min(...ds.data) : 0;
-      const max = ds.data.length ? Math.max(...ds.data) : 0;
-      grandTotal += total;
-      return {
-        label: ds.label,
-        color: ds.backgroundColor,
-        cells: [
-          total.toFixed(1),
-          avg.toFixed(1),
-          min.toFixed(1),
-          max.toFixed(1),
-        ],
-      };
-    });
-
-    const nodes = buildSummaryTable(
-      'Usage Summary',
-      'usage-summary-heading',
-      ['Participant', 'Total (kWh)', 'Average (kWh)', 'Min (kWh)', 'Max (kWh)'],
-      rows,
-      [
-        { text: 'Grand Total' },
-        { text: `${grandTotal.toFixed(1)} kWh` },
-        { colSpan: 3 },
-      ],
-    );
-    usageSummary.replaceChildren(...nodes);
-  }
-
-  function generateMonthlyUsageSummary(data, totals, rates) {
-    if (!data.labels || !data.labels.length) {
-      totalUsageSummary.replaceChildren();
-      return;
-    }
-
-    const rows = data.labels.map((label, i) => {
-      const total = Number(totals[i] || 0);
-      const rate = rates[i];
-      return {
-        label,
-        cells: [
-          total.toFixed(1),
-          rate != null ? `₱${Number(rate).toFixed(2)}` : '—',
-        ],
-      };
-    });
-
-    const grandTotal = totals.reduce((sum, v) => sum + Number(v || 0), 0);
-    const avgKwh = totals.length ? grandTotal / totals.length : 0;
-    const validRates = rates.filter(r => r != null);
-    const avgRate = validRates.length
-      ? validRates.reduce((sum, r) => sum + Number(r), 0) / validRates.length
-      : null;
-
-    const nodes = buildSummaryTable(
-      'Monthly Consumption',
-      'monthly-usage-summary-heading',
-      ['Month', 'Total (kWh)', 'Cost / kWh'],
-      rows,
-      [
-        [
-          { text: 'Total' },
-          { text: `${grandTotal.toFixed(1)} kWh` },
-          { text: '' },
-        ],
-        [
-          { text: 'Average' },
-          { text: `${avgKwh.toFixed(1)} kWh` },
-          { text: avgRate != null ? `₱${avgRate.toFixed(2)}` : '—' },
-        ],
-      ],
-    );
-    totalUsageSummary.replaceChildren(...nodes);
-  }
-
-  function generateParticipantMonthlyUsageSummary(data, totals) {
+  function generateUnifiedUsageTable(data, totals, rates) {
     if (!data.labels || !data.labels.length || !data.usage_datasets || !data.usage_datasets.length) {
       participantUsageSummary.replaceChildren();
       return;
@@ -740,6 +747,7 @@ document.addEventListener('DOMContentLoaded', function() {
       'Month',
       ...data.usage_datasets.map(ds => ({ label: ds.label, color: ds.borderColor })),
       'Total (kWh)',
+      'Cost / kWh',
     ];
 
     const rows = data.labels.map((label, i) => ({
@@ -747,6 +755,7 @@ document.addEventListener('DOMContentLoaded', function() {
       cells: [
         ...data.usage_datasets.map(ds => Number((Array.isArray(ds.data) ? ds.data : [])[i] || 0).toFixed(1)),
         Number(totals[i] || 0).toFixed(1),
+        rates[i] != null ? fmtPhp(rates[i]) : '—',
       ],
     }));
 
@@ -756,22 +765,34 @@ document.addEventListener('DOMContentLoaded', function() {
     );
     const grandTotal = totals.reduce((sum, v) => sum + Number(v || 0), 0);
     const avgGrandTotal = monthCount ? grandTotal / monthCount : 0;
+    const validRates = rates.filter(r => r != null);
+    const avgRate = validRates.length
+      ? validRates.reduce((sum, r) => sum + Number(r), 0) / validRates.length
+      : null;
 
     const footerRows = [
       [
         { text: 'Total' },
         ...participantTotals.map(t => ({ text: t.toFixed(1) })),
         { text: `${grandTotal.toFixed(1)} kWh` },
+        { text: '' },
+      ],
+      [
+        { text: 'Share' },
+        ...participantTotals.map(t => ({ text: grandTotal > 0 ? `${(t / grandTotal * 100).toFixed(1)}%` : '—' })),
+        { text: grandTotal > 0 ? '100.0%' : '—' },
+        { text: '' },
       ],
       [
         { text: 'Average' },
         ...participantTotals.map(t => ({ text: (monthCount ? t / monthCount : 0).toFixed(1) })),
         { text: `${avgGrandTotal.toFixed(1)} kWh` },
+        { text: avgRate != null ? fmtPhp(avgRate) : '—' },
       ],
     ];
 
     const nodes = buildSummaryTable(
-      'Monthly Breakdown (kWh)',
+      'Monthly Electricity Breakdown',
       'participant-monthly-usage-heading',
       headers,
       rows,

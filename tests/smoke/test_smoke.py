@@ -105,18 +105,36 @@ def test_month_creation_flow(page: Page, monitor: ErrorMonitor, base_url: str):
     snap(page, "home-populated")
     assert_page_healthy(page, monitor, "home with populated month")
 
-    # Reports page displays the per-month total consumption and participant breakdown tables.
+    # Reports page displays consolidated KPIs, dual-axis trend, toggleable participant chart,
+    # and the single unified Monthly Electricity Breakdown table without redundant sections.
     page.goto(f"{base_url}/reports/", wait_until="networkidle")
-    page.locator("#total-usage-summary table").wait_for(state="visible", timeout=10000)
-    monthly_summary = page.locator("#total-usage-summary")
-    expect(monthly_summary).to_contain_text("Jan 2026")
-    expect(monthly_summary).to_contain_text("25.0")
-    page.locator("#participant-usage-summary table").wait_for(state="visible", timeout=10000)
+    kpi_strip = page.locator("#report-kpis")
+    expect(kpi_strip).to_be_visible(timeout=10000)
+    expect(kpi_strip).to_contain_text("₱1,800.00")
+    expect(kpi_strip).to_contain_text("25.0 kWh")
+    expect(kpi_strip).to_contain_text("₱40.00/kWh")
+    expect(kpi_strip).to_contain_text("Smoke Tester")
+    expect(page.locator("#total-usage-chart")).to_be_visible()
     expect(page.locator("#participant-usage-chart")).to_be_visible()
     participant_summary = page.locator("#participant-usage-summary")
+    participant_summary.locator("table").wait_for(state="visible", timeout=10000)
     expect(participant_summary).to_contain_text("Smoke Tester")
     expect(participant_summary).to_contain_text("Jan 2026")
     expect(participant_summary).to_contain_text("25.0")
+    expect(participant_summary).to_contain_text("₱40.00")
+    expect(participant_summary).to_contain_text("Share")
+    expect(participant_summary).to_contain_text("100.0%")
+    expect(page.locator("#usage-chart-section")).to_have_count(0)
+    expect(page.locator("#usage-summary")).to_have_count(0)
+    expect(page.locator("#total-usage-summary")).to_have_count(0)
+    page.locator("label.seg-opt:has(input[name='bo-usage-mode'][value='stacked'])").click()
+    expect(page.locator("#participant-usage-chart")).to_be_visible()
+    assert page.evaluate("() => localStorage.getItem('bo-usage-chart-mode')") == "stacked"
+    assert page.evaluate("() => window.Chart.getChart('participant-usage-chart').config.type") == "bar"
+    assert_page_healthy(page, monitor, "reports stacked mode")
+    page.locator("label.seg-opt:has(input[name='bo-usage-mode'][value='lines'])").click()
+    assert page.evaluate("() => localStorage.getItem('bo-usage-chart-mode')") == "lines"
+    assert page.evaluate("() => window.Chart.getChart('participant-usage-chart').config.type") == "line"
     snap(page, "reports-populated")
     assert_page_healthy(page, monitor, "reports with populated month")
 
