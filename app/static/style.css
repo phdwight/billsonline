@@ -752,6 +752,47 @@ progress.spinner:indeterminate::-moz-progress-bar {
 }
 
 /* ── reports compatibility ────────────────────────────────────────────── */
+.report-period-card { margin-bottom: var(--space-6); }
+.report-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+.kpi-card {
+  padding: var(--space-4) 17px;
+  gap: var(--space-1);
+}
+.kpi-label {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+.kpi-value {
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+.kpi-value.accent { color: var(--color-accent-700); }
+.kpi-sub {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--color-text) 60%, transparent);
+}
+.report-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.report-card-head .help-text,
+.chart-section > div > .help-text { margin: 0; }
+.chart-section { margin-bottom: var(--space-6); }
 .report-form { gap: var(--space-4); }
 .form-row { display: flex; gap: var(--space-4); flex-wrap: wrap; align-items: flex-end; }
 .form-group { display: flex; flex-direction: column; gap: 4px; }

@@ -64,6 +64,12 @@
       "depends_on": ["reports", "monthly_total_consumption_display"],
       "status": "built",
       "description": "Add Participant Consumption Trend report section on /reports/ with a multi-line per-participant monthly kWh chart and a Month × Participant kWh breakdown table (with Total and Average footer rows)"
+    },
+    {
+      "name": "reports_page_consolidation",
+      "depends_on": ["reports", "monthly_total_consumption_display", "participant_monthly_consumption_report"],
+      "status": "built",
+      "description": "Consolidate /reports/ to eliminate redundant charts/tables: add a 4-card period KPI strip (Total Billed, Total Electricity, Avg Rate + trend, Top Usage), retain Household Contributions (pie + summary) and Electricity Usage & Rate Trend (dual-axis line), and merge per-participant electricity into one card with a Lines/Stacked chart toggle and a single unified Monthly Electricity Breakdown table (Month × Participants + Total kWh + Cost/kWh, with Total/Share/Average footers)"
     }
   ],
   "notes": "state.json reconstructed 2026-08-16 by ingesting the existing codebase (README v2.0.26, 296 passing tests, ~88% coverage); blueprint approved by user the same day and phase advanced to iterative_coding. Harness scaffolding (state.template.json + phases/*.md) created 2026-08-16 for progressive disclosure. Dev workflow: branch from develop, PR develop->main; verify runtime changes against the local Docker image (billsonline:local), not bare flask/uvicorn."

@@ -159,8 +159,17 @@ def test_reports_data_returns_usage_totals_and_template_structure(cons_client, c
     assert payload["usage_rates"] == [100.0, 120.0]
 
     html = cons_client.get("/reports/").data.decode()
-    assert 'id="total-usage-summary"' in html
-    assert "generateMonthlyUsageSummary" in html
+    assert 'id="report-kpis"' in html
+    assert 'id="chart-section"' in html
+    assert 'id="total-usage-section"' in html
+    assert 'id="participant-usage-section"' in html
+    assert 'id="usage-mode-seg"' in html
+    assert "bo-usage-mode" in html
+    assert "generateUnifiedUsageTable" in html
+    assert "renderKpis" in html
+    assert 'id="usage-chart-section"' not in html
+    assert 'id="usage-summary"' not in html
+    assert 'id="total-usage-summary"' not in html
     assert ".innerHTML" not in html
 
 
@@ -288,6 +297,6 @@ def test_participant_monthly_consumption_report(cons_client, cons_app):
     assert 'id="participant-usage-section"' in html
     assert 'id="participant-usage-chart"' in html
     assert 'id="participant-usage-summary"' in html
-    assert "Participant Consumption Trend" in html
-    assert "generateParticipantMonthlyUsageSummary" in html
+    assert "Per-Participant Electricity Consumption" in html
+    assert "generateUnifiedUsageTable" in html
     assert ".innerHTML" not in html
