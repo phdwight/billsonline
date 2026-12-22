@@ -248,3 +248,46 @@ def test_month_detail_without_usage_component_omits_base_cost_footer(cons_client
     assert "Total consumption" in html
     assert 'class="usage-grand-total" data-total-usage>20.00</td>' in html
     assert "data-total-usage-share" not in html
+
+
+def test_participant_monthly_consumption_report(cons_client, cons_app):
+    alice = Participant(name="Alice")
+    bob = Participant(name="Bob")
+    db.session.add_all([alice, bob])
+    db.session.flush()
+
+    m1 = MonthlyBill(year=2026, month=1, electricity_amount=0, water_amount=0, internet_amount=0)
+    m2 = MonthlyBill(year=2026, month=2, electricity_amount=0, water_amount=0, internet_amount=0)
+    db.session.add_all([m1, m2])
+    db.session.flush()
+
+    db.session.add_all([
+        MonthParticipant(month_id=m1.id, participant_id=alice.id),
+        MonthParticipant(month_id=m1.id, participant_id=bob.id),
+        BillComponent(month_id=m1.id, name="Electricity", amount=1000.0, split_method="usage", position=0),
+        MeterReading(month_id=m1.id, participant_id=alice.id, reading_previous=100, reading_current=150),  # 5 kWh
+        MeterReading(month_id=m1.id, participant_id=bob.id, reading_previous=200, reading_current=250),    # 5 kWh
+
+        MonthParticipant(month_id=m2.id, participant_id=alice.id),
+        MonthParticipant(month_id=m2.id, participant_id=bob.id),
+        BillComponent(month_id=m2.id, name="Electricity", amount=2400.0, split_method="usage", position=0),
+        MeterReading(month_id=m2.id, participant_id=alice.id, reading_previous=150, reading_current=270),  # 12 kWh
+        MeterReading(month_id=m2.id, participant_id=bob.id, reading_previous=250, reading_current=330),    # 8 kWh
+    ])
+    db.session.commit()
+
+    resp = cons_client.get("/reports/data?from_year=2026&from_month=1&to_year=2026&to_month=2")
+    assert resp.status_code == 200
+    payload = resp.get_json()
+    assert payload["labels"] == ["Jan 2026", "Feb 2026"]
+    by_name = {ds["label"]: ds["data"] for ds in payload["usage_datasets"]}
+    assert by_name["Alice"] == [5.0, 12.0]
+    assert by_name["Bob"] == [5.0, 8.0]
+
+    html = cons_client.get("/reports/").data.decode()
+    assert 'id="participant-usage-section"' in html
+    assert 'id="participant-usage-chart"' in html
+    assert 'id="participant-usage-summary"' in html
+    assert "Participant Consumption Trend" in html
+    assert "generateParticipantMonthlyUsageSummary" in html
+    assert ".innerHTML" not in html

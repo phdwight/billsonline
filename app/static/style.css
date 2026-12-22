@@ -763,6 +763,7 @@ progress.spinner:indeterminate::-moz-progress-bar {
 .summary-table tfoot tr:first-child td { border-top: 2px solid var(--color-divider); }
 .summary-table tfoot tr:last-child td { border-bottom: none; }
 .color-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
+.summary-table th .color-dot { width: 8px; height: 8px; vertical-align: middle; }
 .notice { font-size: 13px; color: color-mix(in srgb, var(--color-text) 55%, transparent); }
 .error { color: var(--color-error); }
 

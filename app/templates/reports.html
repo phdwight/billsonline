@@ -58,6 +58,14 @@
   <div class="chart-summary" id="total-usage-summary"></div>
 </section>
 
+<section class="card chart-section" id="participant-usage-section" style="display: none;">
+  <h2>Participant Consumption Trend</h2>
+  <div class="chart-container">
+    <canvas id="participant-usage-chart"></canvas>
+  </div>
+  <div class="chart-summary" id="participant-usage-summary"></div>
+</section>
+
 <section class="card chart-section" id="usage-chart-section" style="display: none;">
   <h2>Electricity Consumption (kWh)</h2>
   <div class="chart-container">
@@ -86,16 +94,28 @@ document.addEventListener('DOMContentLoaded', function() {
   const form = document.getElementById('report-form');
   const chartSection = document.getElementById('chart-section');
   const totalUsageSection = document.getElementById('total-usage-section');
+  const participantUsageSection = document.getElementById('participant-usage-section');
   const usageChartSection = document.getElementById('usage-chart-section');
   const errorSection = document.getElementById('error-section');
   const errorMessage = document.getElementById('error-message');
   const chartSummary = document.getElementById('chart-summary');
   const totalUsageSummary = document.getElementById('total-usage-summary');
+  const participantUsageSummary = document.getElementById('participant-usage-summary');
   const usageSummary = document.getElementById('usage-summary');
 
   let chart = null;
   let totalUsageChart = null;
+  let participantUsageChart = null;
   let usageChart = null;
+
+  function clearParticipantUsage() {
+    participantUsageSection.style.display = 'none';
+    participantUsageSummary.replaceChildren();
+    if (participantUsageChart) {
+      participantUsageChart.destroy();
+      participantUsageChart = null;
+    }
+  }
 
   // Auto-select the full available range so the report renders on first visit
   // instead of showing an empty form.
@@ -169,6 +189,7 @@ document.addEventListener('DOMContentLoaded', function() {
         errorSection.style.display = 'block';
         chartSection.style.display = 'none';
         totalUsageSection.style.display = 'none';
+        clearParticipantUsage();
         usageChartSection.style.display = 'none';
         return;
       }
@@ -178,6 +199,7 @@ document.addEventListener('DOMContentLoaded', function() {
         errorSection.style.display = 'block';
         chartSection.style.display = 'none';
         totalUsageSection.style.display = 'none';
+        clearParticipantUsage();
         usageChartSection.style.display = 'none';
         return;
       }
@@ -340,9 +362,75 @@ document.addEventListener('DOMContentLoaded', function() {
           }
         });
         generateMonthlyUsageSummary(data, totals, rates);
+
+        // Per-participant monthly kWh trend — multi-line chart (fresh copies so
+        // the stacked bar chart below keeps its own bar dataset properties)
+        participantUsageSection.style.display = 'block';
+        if (participantUsageChart) {
+          participantUsageChart.destroy();
+        }
+        const participantLineDatasets = data.usage_datasets.map(ds => ({
+          label: ds.label,
+          data: Array.isArray(ds.data) ? [...ds.data] : [],
+          borderColor: ds.borderColor,
+          backgroundColor: ds.backgroundColor,
+          borderWidth: 2,
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          fill: false,
+          tension: 0.1,
+        }));
+        const participantUsageCtx = document.getElementById('participant-usage-chart').getContext('2d');
+        participantUsageChart = new Chart(participantUsageCtx, {
+          type: 'line',
+          data: {
+            labels: data.labels,
+            datasets: participantLineDatasets,
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { intersect: false, mode: 'index' },
+            plugins: {
+              legend: {
+                position: 'top',
+                labels: { usePointStyle: true, padding: 20 },
+              },
+              title: {
+                display: true,
+                text: 'Electricity Consumption per Participant by Month',
+                font: { size: 16 },
+              },
+              tooltip: {
+                callbacks: {
+                  label: function(context) {
+                    const val = context.parsed.y ?? 0;
+                    return `${context.dataset.label}: ${val.toFixed(1)} kWh`;
+                  },
+                  footer: function(tooltipItems) {
+                    const total = tooltipItems.reduce((sum, item) => sum + (item.parsed.y ?? 0), 0);
+                    return `Total: ${total.toFixed(1)} kWh`;
+                  },
+                },
+              },
+            },
+            scales: {
+              x: {
+                title: { display: true, text: 'Month' },
+              },
+              y: {
+                beginAtZero: true,
+                title: { display: true, text: 'Consumption (kWh)' },
+                ticks: { callback: function(value) { return value.toFixed(0) + ' kWh'; } },
+              },
+            },
+          },
+        });
+        generateParticipantMonthlyUsageSummary(data, totals);
       } else {
         totalUsageSection.style.display = 'none';
         totalUsageSummary.replaceChildren();
+        clearParticipantUsage();
       }
 
       // Create usage chart (stacked bar)
@@ -429,6 +517,7 @@ document.addEventListener('DOMContentLoaded', function() {
       errorSection.style.display = 'block';
       chartSection.style.display = 'none';
       totalUsageSection.style.display = 'none';
+      clearParticipantUsage();
       usageChartSection.style.display = 'none';
     }
   });
@@ -449,10 +538,21 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const thead = document.createElement('thead');
     const headRow = document.createElement('tr');
-    for (const label of headers) {
+    for (const header of headers) {
       const th = document.createElement('th');
       th.scope = 'col';
-      th.textContent = label;
+      if (header && typeof header === 'object') {
+        if (header.color) {
+          const dot = document.createElement('span');
+          dot.className = 'color-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          dot.style.backgroundColor = header.color;
+          th.appendChild(dot);
+        }
+        th.appendChild(document.createTextNode(header.label ?? ''));
+      } else {
+        th.textContent = header;
+      }
       headRow.appendChild(th);
     }
     thead.appendChild(headRow);
@@ -628,6 +728,56 @@ document.addEventListener('DOMContentLoaded', function() {
       ],
     );
     totalUsageSummary.replaceChildren(...nodes);
+  }
+
+  function generateParticipantMonthlyUsageSummary(data, totals) {
+    if (!data.labels || !data.labels.length || !data.usage_datasets || !data.usage_datasets.length) {
+      participantUsageSummary.replaceChildren();
+      return;
+    }
+
+    const headers = [
+      'Month',
+      ...data.usage_datasets.map(ds => ({ label: ds.label, color: ds.borderColor })),
+      'Total (kWh)',
+    ];
+
+    const rows = data.labels.map((label, i) => ({
+      label,
+      cells: [
+        ...data.usage_datasets.map(ds => Number((Array.isArray(ds.data) ? ds.data : [])[i] || 0).toFixed(1)),
+        Number(totals[i] || 0).toFixed(1),
+      ],
+    }));
+
+    const monthCount = data.labels.length;
+    const participantTotals = data.usage_datasets.map(ds =>
+      (Array.isArray(ds.data) ? ds.data : []).reduce((sum, v) => sum + Number(v || 0), 0),
+    );
+    const grandTotal = totals.reduce((sum, v) => sum + Number(v || 0), 0);
+    const avgGrandTotal = monthCount ? grandTotal / monthCount : 0;
+
+    const footerRows = [
+      [
+        { text: 'Total' },
+        ...participantTotals.map(t => ({ text: t.toFixed(1) })),
+        { text: `${grandTotal.toFixed(1)} kWh` },
+      ],
+      [
+        { text: 'Average' },
+        ...participantTotals.map(t => ({ text: (monthCount ? t / monthCount : 0).toFixed(1) })),
+        { text: `${avgGrandTotal.toFixed(1)} kWh` },
+      ],
+    ];
+
+    const nodes = buildSummaryTable(
+      'Monthly Breakdown (kWh)',
+      'participant-monthly-usage-heading',
+      headers,
+      rows,
+      footerRows,
+    );
+    participantUsageSummary.replaceChildren(...nodes);
   }
 });
 </script>

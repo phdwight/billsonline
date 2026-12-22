@@ -105,12 +105,18 @@ def test_month_creation_flow(page: Page, monitor: ErrorMonitor, base_url: str):
     snap(page, "home-populated")
     assert_page_healthy(page, monitor, "home with populated month")
 
-    # Reports page displays the per-month total consumption table.
+    # Reports page displays the per-month total consumption and participant breakdown tables.
     page.goto(f"{base_url}/reports/", wait_until="networkidle")
     page.locator("#total-usage-summary table").wait_for(state="visible", timeout=10000)
     monthly_summary = page.locator("#total-usage-summary")
     expect(monthly_summary).to_contain_text("Jan 2026")
     expect(monthly_summary).to_contain_text("25.0")
+    page.locator("#participant-usage-summary table").wait_for(state="visible", timeout=10000)
+    expect(page.locator("#participant-usage-chart")).to_be_visible()
+    participant_summary = page.locator("#participant-usage-summary")
+    expect(participant_summary).to_contain_text("Smoke Tester")
+    expect(participant_summary).to_contain_text("Jan 2026")
+    expect(participant_summary).to_contain_text("25.0")
     snap(page, "reports-populated")
     assert_page_healthy(page, monitor, "reports with populated month")
 
