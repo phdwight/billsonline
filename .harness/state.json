@@ -58,6 +58,12 @@
       "depends_on": ["templates_and_static", "reports"],
       "status": "built",
       "description": "Display total monthly electricity consumption (kWh) across Home page month cards, Month Detail Meter Readings (Grid footer + Ledger summary, live-updating), and Reports page per-month consumption breakdown table under Total Consumption Trend"
+    },
+    {
+      "name": "participant_monthly_consumption_report",
+      "depends_on": ["reports", "monthly_total_consumption_display"],
+      "status": "built",
+      "description": "Add Participant Consumption Trend report section on /reports/ with a multi-line per-participant monthly kWh chart and a Month × Participant kWh breakdown table (with Total and Average footer rows)"
     }
   ],
   "notes": "state.json reconstructed 2026-08-16 by ingesting the existing codebase (README v2.0.26, 296 passing tests, ~88% coverage); blueprint approved by user the same day and phase advanced to iterative_coding. Harness scaffolding (state.template.json + phases/*.md) created 2026-08-16 for progressive disclosure. Dev workflow: branch from develop, PR develop->main; verify runtime changes against the local Docker image (billsonline:local), not bare flask/uvicorn."
