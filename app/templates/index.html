@@ -25,7 +25,13 @@
       <span class="tag {{ 'tag-neutral' if c.bill.archived else 'tag-accent' }}">{{ 'Archived' if c.bill.archived else 'Active' }}</span>
     </div>
     <h2>{{ c.label }}</h2>
-    <div class="month-card-total">₱{{ '{:,.2f}'.format(c.total) }}</div>
+    <div class="month-card-metrics">
+      <div class="month-card-total">₱{{ '{:,.2f}'.format(c.total) }}</div>
+      <div class="month-card-usage{{ '' if c.has_readings else ' is-empty' }}">
+        <svg width="14" height="14" aria-hidden="true"><use href="#icon-zap"/></svg>
+        {% if c.has_readings %}{{ '{:,.2f}'.format(c.total_usage) }} kWh{% else %}No usage recorded{% endif %}
+      </div>
+    </div>
     <div class="month-card-footer">
       <span>{{ c.participant_count }} participant{{ '' if c.participant_count == 1 else 's' }}</span>
       <span class="month-card-open">Open

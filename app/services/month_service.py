@@ -145,6 +145,7 @@ class MonthService:
             'usage_share_base': usage_share_base,
             'usage_split_total': usage_split_total,
             'usage_rate': usage_rate,
+            'total_usage': total_usage,
             'adjustments': {},
             'participant_name_by_id': {p.id: p.name for p in participants},
             'base_electricity_map': {},

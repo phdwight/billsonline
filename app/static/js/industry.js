@@ -100,9 +100,19 @@
           el.textContent = num(share);
         });
       });
+      document.querySelectorAll('[data-total-usage]').forEach(function (el) {
+        el.textContent = num(total);
+      });
+      document.querySelectorAll('[data-total-usage-share]').forEach(function (el) {
+        el.textContent = num(total > 0 ? usageAmount : 0);
+      });
       var rateTag = document.getElementById('usage-rate-tag');
-      if (rateTag && usageAmount > 0 && total > 0) {
-        rateTag.textContent = 'kWh · ' + CURRENCY + (usageAmount / total).toFixed(2) + '/kWh';
+      if (rateTag) {
+        if (usageAmount > 0 && total > 0) {
+          rateTag.textContent = 'kWh · ' + CURRENCY + (usageAmount / total).toFixed(2) + '/kWh';
+        } else {
+          rateTag.textContent = 'kWh · usage split';
+        }
       }
     }
   }

@@ -13,7 +13,7 @@ import json
 import re
 
 import pytest
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 from .conftest import ErrorMonitor, assert_page_healthy, snap
 
@@ -77,15 +77,50 @@ def test_month_creation_flow(page: Page, monitor: ErrorMonitor, base_url: str):
     page.locator("a.month-card").first.click()
     page.wait_for_load_state("networkidle")
     assert re.search(r"/months/\d+", page.url), f"expected month detail page, got {page.url}"
+
+    # Enter meter readings (tenths of a kWh: 1250 - 1000 = 250 / 10 = 25.00 kWh)
+    # and confirm the live total updates before saving.
+    page.locator("input[name^='previous_']").first.fill("1000")
+    page.locator("input[name^='current_']").first.fill("1250")
+    expect(page.locator("[data-total-usage]").first).to_have_text("25.00")
+    page.locator("button:has-text('Save Readings')").click()
+    page.wait_for_load_state("networkidle")
+    expect(page.locator("[data-total-usage]").first).to_have_text("25.00")
     snap(page, "month-detail")
     assert_page_healthy(page, monitor, "month detail")
 
-    # Archive the month and confirm home renders it as a greyed-out card.
+    # Verify Ledger view total consumption summary and switch back to Grid.
+    page.locator("label.seg-opt:has(input[name='bo-layout'][value='ledger'])").click()
+    ledger_total = page.locator(".meter-ledger-grand")
+    expect(ledger_total).to_be_visible()
+    expect(ledger_total).to_contain_text("25.00")
+    snap(page, "month-detail-ledger")
+    assert_page_healthy(page, monitor, "month detail ledger")
+    page.locator("label.seg-opt:has(input[name='bo-layout'][value='grid'])").click()
+
+    # Home card shows the month's total consumption.
+    month_url = page.url
+    page.goto(f"{base_url}/", wait_until="networkidle")
+    expect(page.locator("a.month-card").first).to_contain_text("25.00 kWh")
+    snap(page, "home-populated")
+    assert_page_healthy(page, monitor, "home with populated month")
+
+    # Reports page displays the per-month total consumption table.
+    page.goto(f"{base_url}/reports/", wait_until="networkidle")
+    page.locator("#total-usage-summary table").wait_for(state="visible", timeout=10000)
+    monthly_summary = page.locator("#total-usage-summary")
+    expect(monthly_summary).to_contain_text("Jan 2026")
+    expect(monthly_summary).to_contain_text("25.0")
+    snap(page, "reports-populated")
+    assert_page_healthy(page, monitor, "reports with populated month")
+
+    # Archive the month and confirm home renders it as a greyed-out card with usage.
+    page.goto(month_url, wait_until="networkidle")
     page.locator("form[action$='/archive'] button:has-text('Archive')").click()
     page.wait_for_load_state("networkidle")
     page.goto(f"{base_url}/", wait_until="networkidle")
-    assert page.locator("a.month-card.is-archived").count() == 1, (
-        "archived month should render with the is-archived card style"
-    )
+    archived_cards = page.locator("a.month-card.is-archived")
+    expect(archived_cards).to_have_count(1)
+    expect(archived_cards.first).to_contain_text("25.00 kWh")
     snap(page, "home-archived")
     assert_page_healthy(page, monitor, "home with archived month")

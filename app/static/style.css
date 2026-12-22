@@ -379,6 +379,10 @@ td.num, th.num { text-align: right; }
 }
 .totals-num { text-align: right; font-family: var(--font-heading); font-weight: var(--font-heading-weight); }
 .grand-total { text-align: right; font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: 18px; }
+.usage-grand-total {
+  text-align: right; font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 1.125rem; color: var(--color-accent-700); font-variant-numeric: tabular-nums;
+}
 .group-header { background: color-mix(in srgb, var(--color-text) 3%, transparent); }
 
 /* ── home: billing period cards ───────────────────────────────────────── */
@@ -406,6 +410,17 @@ td.num, th.num { text-align: right; }
 .month-card-total {
   font-family: var(--font-heading); font-weight: var(--font-heading-weight);
   font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.month-card-metrics { display: flex; flex-direction: column; gap: var(--space-1); }
+.month-card-usage {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  font-size: 1rem; line-height: 1.2; font-variant-numeric: tabular-nums;
+  color: var(--color-accent-700);
+}
+.month-card-usage.is-empty {
+  font-family: var(--font-body); font-weight: 400; font-size: 0.8125rem;
+  color: color-mix(in srgb, var(--color-text) 48%, transparent);
 }
 .month-card-footer {
   margin-top: auto; padding-top: var(--space-3);
@@ -470,6 +485,18 @@ td.num, th.num { text-align: right; }
   color: color-mix(in srgb, var(--color-text) 50%, transparent); margin-left: 6px;
 }
 .meter-ledger-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: 2px; }
+.meter-ledger-grand {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: var(--space-4) var(--space-4) 0; border-top: 2px solid var(--color-divider);
+}
+.meter-ledger-grand .amt {
+  font-size: 1.75rem; font-family: var(--font-heading); font-weight: var(--font-heading-weight);
+  color: var(--color-accent-700); font-variant-numeric: tabular-nums;
+}
+.meter-ledger-grand .unit {
+  font-size: 0.8125rem; font-family: var(--font-body); font-weight: 400;
+  color: color-mix(in srgb, var(--color-text) 50%, transparent); margin-left: 6px;
+}
 
 /* link-participant row */
 .link-row { display: flex; gap: var(--space-3); max-width: 460px; }
@@ -733,6 +760,8 @@ progress.spinner:indeterminate::-moz-progress-bar {
 .chart-container { position: relative; width: 100%; height: 360px; }
 .chart-summary { font-size: 13px; }
 .summary-table { font-variant-numeric: tabular-nums; }
+.summary-table tfoot tr:first-child td { border-top: 2px solid var(--color-divider); }
+.summary-table tfoot tr:last-child td { border-bottom: none; }
 .color-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
 .notice { font-size: 13px; color: color-mix(in srgb, var(--color-text) 55%, transparent); }
 .error { color: var(--color-error); }

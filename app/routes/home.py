@@ -5,6 +5,7 @@ from flask import Blueprint, render_template, request
 
 from ..repositories import (
     BillComponentRepository,
+    MeterReadingRepository,
     MonthlyBillRepository,
     MonthParticipantRepository,
 )
@@ -34,6 +35,19 @@ def _get_month_part_repo() -> MonthParticipantRepository:
     return MonthParticipantRepository()
 
 
+def _get_reading_repo() -> MeterReadingRepository:
+    """Factory function for dependency injection."""
+    return MeterReadingRepository()
+
+
+def _month_usage(readings, members) -> tuple[float, bool]:
+    """Return (total_kwh, has_readings) for a month across its members."""
+    member_ids = {m.participant_id for m in members}
+    relevant = [r for r in readings if r.participant_id in member_ids] if member_ids else readings
+    has_readings = any(r.reading_previous is not None for r in relevant)
+    return sum(r.usage() for r in relevant), has_readings
+
+
 def _grand_total(bill, components) -> float:
     """Grand total for a month: sum of components, else legacy amounts."""
     if components:
@@ -51,6 +65,7 @@ def index():
     bill_repo = _get_bill_repo()
     component_repo = _get_component_repo()
     month_part_repo = _get_month_part_repo()
+    reading_repo = _get_reading_repo()
 
     bills = bill_repo.list_all_including_archived()
 
@@ -66,12 +81,16 @@ def index():
     for bill in page_bills:
         components = component_repo.list_for_month(bill.id)
         members = month_part_repo.list_for_month(bill.id)
+        readings = reading_repo.list_for_month(bill.id)
+        total_usage, has_readings = _month_usage(readings, members)
         cards.append({
             "bill": bill,
             "label": f"{MONTH_NAMES[bill.month - 1]} {bill.year}",
             "total": _grand_total(bill, components),
             "participant_count": len(members),
             "component_count": len(components),
+            "total_usage": total_usage,
+            "has_readings": has_readings,
         })
 
     return render_template(

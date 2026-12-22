@@ -119,6 +119,7 @@ def get_report_data():
     labels = []  # Month labels for x-axis
     datasets = {}  # {participant_name: [totals per month]}
     usage_datasets = {}  # {participant_name: [usage per month]}
+    usage_totals = []  # [total kWh per month]
     usage_rates = []  # [₱ per kWh per month, None when no usage]
     
     for bill in bills_in_range:
@@ -161,13 +162,15 @@ def get_report_data():
         # Create a map of participant_id -> usage for this month
         usage_this_month = {p.id: 0.0 for p in all_participants}
         for reading in readings:
-            usage_this_month[reading.participant_id] = reading.usage()
+            if reading.participant_id in member_ids and reading.participant_id in usage_this_month:
+                usage_this_month[reading.participant_id] = reading.usage()
 
         # Effective electricity cost per kWh this month (usage-split ₱ / total kWh)
         usage_split_amount = sum(
             float(c.amount or 0) for c in components if c.split_method == 'usage'
         )
         month_total_usage = sum(usage_this_month.values())
+        usage_totals.append(round(month_total_usage, 2))
         usage_rates.append(
             round(usage_split_amount / month_total_usage, 2)
             if month_total_usage > 0 and usage_split_amount > 0 else None
@@ -227,5 +230,6 @@ def get_report_data():
         'labels': labels,
         'datasets': chart_datasets,
         'usage_datasets': usage_chart_datasets,
+        'usage_totals': usage_totals,
         'usage_rates': usage_rates
     })

@@ -55,6 +55,7 @@
   <div class="chart-container">
     <canvas id="total-usage-chart"></canvas>
   </div>
+  <div class="chart-summary" id="total-usage-summary"></div>
 </section>
 
 <section class="card chart-section" id="usage-chart-section" style="display: none;">
@@ -89,6 +90,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const errorSection = document.getElementById('error-section');
   const errorMessage = document.getElementById('error-message');
   const chartSummary = document.getElementById('chart-summary');
+  const totalUsageSummary = document.getElementById('total-usage-summary');
   const usageSummary = document.getElementById('usage-summary');
 
   let chart = null;
@@ -252,8 +254,10 @@ document.addEventListener('DOMContentLoaded', function() {
         if (totalUsageChart) {
           totalUsageChart.destroy();
         }
-        const totals = data.labels.map((_, i) =>
-          +data.usage_datasets.reduce((sum, ds) => sum + (ds.data[i] || 0), 0).toFixed(2));
+        const totals = (data.usage_totals && data.usage_totals.length === data.labels.length)
+          ? data.usage_totals
+          : data.labels.map((_, i) =>
+              +data.usage_datasets.reduce((sum, ds) => sum + (ds.data[i] || 0), 0).toFixed(2));
         const rates = data.usage_rates || [];
         const totalCtx = document.getElementById('total-usage-chart').getContext('2d');
         totalUsageChart = new Chart(totalCtx, {
@@ -335,8 +339,10 @@ document.addEventListener('DOMContentLoaded', function() {
             }
           }
         });
+        generateMonthlyUsageSummary(data, totals, rates);
       } else {
         totalUsageSection.style.display = 'none';
+        totalUsageSummary.replaceChildren();
       }
 
       // Create usage chart (stacked bar)
@@ -456,11 +462,13 @@ document.addEventListener('DOMContentLoaded', function() {
     for (const row of rows) {
       const tr = document.createElement('tr');
       const nameTd = document.createElement('td');
-      const dot = document.createElement('span');
-      dot.className = 'color-dot';
-      dot.setAttribute('aria-hidden', 'true');
-      dot.style.backgroundColor = row.color || '';
-      nameTd.appendChild(dot);
+      if (row.color) {
+        const dot = document.createElement('span');
+        dot.className = 'color-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.style.backgroundColor = row.color;
+        nameTd.appendChild(dot);
+      }
       nameTd.appendChild(document.createTextNode(row.label));
       tr.appendChild(nameTd);
 
@@ -474,18 +482,23 @@ document.addEventListener('DOMContentLoaded', function() {
     table.appendChild(tbody);
 
     const tfoot = document.createElement('tfoot');
-    const footRow = document.createElement('tr');
-    for (const cell of footerCells) {
-      const td = document.createElement('td');
-      if (cell.colSpan) td.colSpan = cell.colSpan;
-      if (cell.text) {
-        const strong = document.createElement('strong');
-        strong.textContent = cell.text;
-        td.appendChild(strong);
+    const footerRows = footerCells.length && Array.isArray(footerCells[0])
+      ? footerCells
+      : [footerCells];
+    for (const cells of footerRows) {
+      const footRow = document.createElement('tr');
+      for (const cell of cells) {
+        const td = document.createElement('td');
+        if (cell.colSpan) td.colSpan = cell.colSpan;
+        if (cell.text) {
+          const strong = document.createElement('strong');
+          strong.textContent = cell.text;
+          td.appendChild(strong);
+        }
+        footRow.appendChild(td);
       }
-      footRow.appendChild(td);
+      tfoot.appendChild(footRow);
     }
-    tfoot.appendChild(footRow);
     table.appendChild(tfoot);
 
     scrollWrap.appendChild(table);
@@ -569,6 +582,52 @@ document.addEventListener('DOMContentLoaded', function() {
       ],
     );
     usageSummary.replaceChildren(...nodes);
+  }
+
+  function generateMonthlyUsageSummary(data, totals, rates) {
+    if (!data.labels || !data.labels.length) {
+      totalUsageSummary.replaceChildren();
+      return;
+    }
+
+    const rows = data.labels.map((label, i) => {
+      const total = Number(totals[i] || 0);
+      const rate = rates[i];
+      return {
+        label,
+        cells: [
+          total.toFixed(1),
+          rate != null ? `₱${Number(rate).toFixed(2)}` : '—',
+        ],
+      };
+    });
+
+    const grandTotal = totals.reduce((sum, v) => sum + Number(v || 0), 0);
+    const avgKwh = totals.length ? grandTotal / totals.length : 0;
+    const validRates = rates.filter(r => r != null);
+    const avgRate = validRates.length
+      ? validRates.reduce((sum, r) => sum + Number(r), 0) / validRates.length
+      : null;
+
+    const nodes = buildSummaryTable(
+      'Monthly Consumption',
+      'monthly-usage-summary-heading',
+      ['Month', 'Total (kWh)', 'Cost / kWh'],
+      rows,
+      [
+        [
+          { text: 'Total' },
+          { text: `${grandTotal.toFixed(1)} kWh` },
+          { text: '' },
+        ],
+        [
+          { text: 'Average' },
+          { text: `${avgKwh.toFixed(1)} kWh` },
+          { text: avgRate != null ? `₱${avgRate.toFixed(2)}` : '—' },
+        ],
+      ],
+    );
+    totalUsageSummary.replaceChildren(...nodes);
   }
 });
 </script>
