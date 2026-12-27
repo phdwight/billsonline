@@ -1,5 +1,5 @@
 """Flask application factory."""
-from flask import Flask, request
+from flask import Flask, g, request, session
 from .config import Config
 from .extensions import db, migrate, csrf
 from .version import get_version
@@ -29,6 +29,10 @@ def create_app(config_object: type[Config] | None = None) -> Flask:
     def inject_version():
         return {'app_version': get_version()}
 
+    @app.before_request
+    def detect_pending_flashes():
+        g.had_flashes = bool(session.get("_flashes"))
+
     @app.after_request
     def add_security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -47,6 +51,8 @@ def create_app(config_object: type[Config] | None = None) -> Flask:
             response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
         response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=()")
+        if (getattr(g, "had_flashes", False) or bool(session.get("_flashes"))) and response.mimetype == "text/html":
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     return app

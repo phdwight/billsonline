@@ -2,17 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta name="theme-color" content="#5980a6">
+    <meta name="description" content="Split monthly household utility bills among housemates — meter readings, shared expenses, and consumption reports.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Bills Online">
     <title>{% block title %}Bills Online{% endblock %}</title>
+    <link rel="manifest" href="{{ url_for('pwa.manifest') }}">
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32.png') }}">
-    <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;700&family=Barlow+Condensed:wght@400;600&display=swap" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <script src="{{ url_for('static', filename='js/favicon.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/pwa.js') }}" defer></script>
   </head>
   <body>
     <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
@@ -37,6 +45,8 @@
       <symbol id="icon-view" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
       <symbol id="icon-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
       <symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="icon-wifi-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01M8.5 16.429a5 5 0 0 1 7 0M5 12.859a10 10 0 0 1 5.17-2.69M19 12.859a10 10 0 0 0-2.007-1.523M2 8.82a15 15 0 0 1 4.177-2.643M22 8.82a15 15 0 0 0-11.288-3.764M2 2l20 20"/></symbol>
+      <symbol id="icon-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
     </svg>
     {% set ep = request.endpoint or '' %}
     <header class="site-header">
@@ -51,10 +61,34 @@
         <a href="{{ url_for('home.index') }}" {% if ep.startswith('home.') or ep.startswith('months.') or ep.startswith('admin.') or ep.startswith('participants.') %}aria-current="page"{% endif %}>Home</a>
         <a href="{{ url_for('reports.index') }}" {% if ep.startswith('reports.') %}aria-current="page"{% endif %}>Reports</a>
         <a href="{{ url_for('settings.index') }}" {% if ep.startswith('settings.') %}aria-current="page"{% endif %}>Settings</a>
+        <button type="button" id="pwa-install-btn" class="btn btn-secondary btn-sm nav-install" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>
+          <span>Install</span>
+        </button>
       </nav>
     </header>
     <main id="main-content" tabindex="-1">
       <div class="container">
+      <div id="pwa-offline-banner" class="pwa-banner pwa-banner-offline" role="status" aria-live="polite" hidden>
+        <div class="pwa-banner-text">
+          <svg class="icon" aria-hidden="true"><use href="#icon-wifi-off"/></svg>
+          <span>You're offline — showing cached data. Saving changes requires a connection.</span>
+        </div>
+      </div>
+      <div id="pwa-reconnect-banner" class="pwa-banner pwa-banner-update" role="status" aria-live="polite" hidden>
+        <span class="pwa-banner-text">Back online — reload before submitting changes so your session token is fresh.</span>
+        <div class="pwa-banner-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-pwa-reload>Reload</button>
+          <button type="button" id="pwa-reconnect-dismiss" class="btn btn-ghost btn-sm">Dismiss</button>
+        </div>
+      </div>
+      <div id="pwa-update-banner" class="pwa-banner pwa-banner-update" role="status" aria-live="polite" hidden>
+        <span class="pwa-banner-text">A new version of Bills Online is ready.</span>
+        <div class="pwa-banner-actions">
+          <button type="button" id="pwa-update-btn" class="btn btn-primary btn-sm">Refresh</button>
+          <button type="button" id="pwa-update-dismiss" class="btn btn-ghost btn-sm">Later</button>
+        </div>
+      </div>
       {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
       <ul class="flashes" role="status" aria-live="polite">

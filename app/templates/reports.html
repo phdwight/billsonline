@@ -224,6 +224,19 @@ document.addEventListener('DOMContentLoaded', function() {
         signal: AbortSignal.timeout(15000),
       });
       if (!response.ok) {
+        let serverError = null;
+        try {
+          const errBody = await response.json();
+          if (errBody && errBody.error) {
+            serverError = errBody.error;
+          }
+        } catch (_err) {}
+        if (serverError) {
+          errorMessage.textContent = serverError;
+          errorSection.style.display = 'block';
+          clearAllReports();
+          return;
+        }
         throw new Error(`HTTP ${response.status}`);
       }
       const data = await response.json();
@@ -237,6 +250,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
       if (!data.labels || data.labels.length === 0) {
         errorMessage.textContent = 'No data found for the selected range.';
+        errorSection.style.display = 'block';
+        clearAllReports();
+        return;
+      }
+
+      if (typeof Chart === 'undefined') {
+        errorMessage.textContent = 'Chart library is unavailable while offline. Reconnect and reload to view charts.';
         errorSection.style.display = 'block';
         clearAllReports();
         return;

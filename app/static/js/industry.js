@@ -191,6 +191,10 @@
   function initPhotoUploads() {
     document.querySelectorAll('input[data-photo-input]').forEach(function (input) {
       input.addEventListener('change', function () {
+        if (navigator.onLine === false) {
+          input.value = '';
+          return;
+        }
         if (!input.files || !input.files.length) return;
         var label = input.closest('label');
         if (label) {
