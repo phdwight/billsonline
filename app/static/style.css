@@ -811,10 +811,96 @@ progress.spinner:indeterminate::-moz-progress-bar {
 /* ── footer ───────────────────────────────────────────────────────────── */
 .version-footer {
   border-top: 1px solid var(--color-divider);
-  padding: var(--space-3) var(--space-6);
+  padding: var(--space-3) calc(var(--space-6) + env(safe-area-inset-right)) calc(var(--space-3) + env(safe-area-inset-bottom)) calc(var(--space-6) + env(safe-area-inset-left));
   font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
   color: color-mix(in srgb, var(--color-text) 45%, transparent);
   text-align: center;
+}
+
+/* ── PWA banners, install action, offline view, standalone polish ─────── */
+.site-header {
+  padding-top: env(safe-area-inset-top);
+}
+.nav {
+  padding-left: calc(var(--space-6) + env(safe-area-inset-left));
+  padding-right: calc(var(--space-6) + env(safe-area-inset-right));
+}
+main > .container {
+  padding-left: calc(var(--space-6) + env(safe-area-inset-left));
+  padding-right: calc(var(--space-6) + env(safe-area-inset-right));
+}
+.nav-install {
+  white-space: nowrap;
+}
+.pwa-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-divider);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: 0.8125rem;
+}
+.pwa-banner-offline {
+  border-left-color: var(--color-error);
+  color: var(--color-error);
+}
+.pwa-banner-update {
+  border-left-color: var(--color-accent);
+}
+.pwa-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pwa-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pwa-banner-actions .btn-primary {
+  background: var(--color-accent-700);
+  border-color: var(--color-accent-700);
+  color: var(--color-bg);
+}
+.pwa-banner-actions .btn-primary:hover:not(:disabled) {
+  background: var(--color-accent-800);
+  border-color: var(--color-accent-800);
+  color: var(--color-bg);
+}
+.pwa-banner-actions .btn-ghost {
+  color: var(--color-accent-700);
+}
+.pwa-banner-actions .btn-ghost:hover:not(:disabled) {
+  color: var(--color-accent-900);
+}
+.is-offline-disabled,
+label:has(> input[type="file"]:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.offline-card {
+  max-width: 560px;
+}
+.offline-actions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-top: var(--space-2);
+}
+@media (display-mode: standalone), (display-mode: minimal-ui) {
+  html, body {
+    overscroll-behavior-y: contain;
+  }
+  .site-header {
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 
 /* ── responsive ───────────────────────────────────────────────────────── */
@@ -839,4 +925,10 @@ progress.spinner:indeterminate::-moz-progress-bar {
   .page-header, .detail-header { flex-direction: column; align-items: flex-start; }
   .action-bar-right { margin-left: 0; }
   .adjust-controls { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 520px) {
+  .nav {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
 }

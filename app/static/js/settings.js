@@ -32,6 +32,10 @@
     if (!fileInput || !uploadForm) return;
 
     fileInput.addEventListener('change', function(e) {
+      if (navigator.onLine === false) {
+        this.value = '';
+        return;
+      }
       if (this.files.length > 0) {
         const fileName = this.files[0].name;
         if (confirm('Are you sure you want to replace the database with "' + fileName + '"? This action cannot be undone.')) {

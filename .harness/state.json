@@ -17,10 +17,10 @@
   "prior_architecture": null,
   "file_tree": {
     "app/": "factory.py (app factory), config.py, extensions.py (db/migrate/csrf), models.py (7 SQLAlchemy models), repositories.py (data access), forms.py, version.py",
-    "app/routes/": "registration.py, home.py, admin.py, months.py (CRUD/readings/PDF), participants.py, components.py (+photos), adjustments.py, reports.py, settings.py (directory/backup/restore)",
+    "app/routes/": "registration.py, home.py, admin.py, months.py (CRUD/readings/PDF), participants.py, components.py (+photos), adjustments.py, reports.py, settings.py (directory/backup/restore), pwa.py (manifest/sw.js/offline)",
     "app/services/": "bill_calculator.py, month_service.py, adjustment_service.py, image_service.py, pdf_service.py",
-    "app/templates/": "base, index, month_detail, new_month, edit_month, archived, admin, participants, reports, settings",
-    "app/static/": "style.css, js/{industry,month-detail,admin,settings}.js, bundled fonts",
+    "app/templates/": "base, index, month_detail, new_month, edit_month, archived, admin, participants, reports, settings, offline, sw.js",
+    "app/static/": "style.css, icons/ (192/512 any & maskable PNGs), js/{industry,month-detail,admin,settings,favicon,pwa}.js, bundled fonts",
     "tests/": "bdd/ (backend, pytest-bdd + plain pytest), features/ (16 Gherkin files), ui/ (Playwright + Gherkin)",
     "migrations/": "Alembic env + 6 versions",
     "root": "main.py/asgi.py (ASGI), wsgi.py, Dockerfile, compose.yaml, requirements*.txt, VERSION, pytest.ini"
@@ -70,6 +70,12 @@
       "depends_on": ["reports", "monthly_total_consumption_display", "participant_monthly_consumption_report"],
       "status": "built",
       "description": "Consolidate /reports/ to eliminate redundant charts/tables: add a 4-card period KPI strip (Total Billed, Total Electricity, Avg Rate + trend, Top Usage), retain Household Contributions (pie + summary) and Electricity Usage & Rate Trend (dual-axis line), and merge per-participant electricity into one card with a Lines/Stacked chart toggle and a single unified Monthly Electricity Breakdown table (Month × Participants + Total kWh + Cost/kWh, with Total/Share/Average footers)"
+    },
+    {
+      "name": "pwa_support",
+      "depends_on": ["templates_and_static", "modern_web_guidance_updates"],
+      "status": "built",
+      "description": "Proper Progressive Web App support: standards-compliant web app manifest (/manifest.webmanifest), vector-rasterized 192/512 any & maskable PNG icons, version-keyed CSRF-safe service worker (/sw.js) with precaching/SWR/Network-First/cache-trimming/explicit update flow, dedicated /offline page, client lifecycle & install/update/offline UX (pwa.js), safe-area/standalone CSS polish, and BDD + Docker Playwright smoke tests"
     }
   ],
   "notes": "state.json reconstructed 2026-08-16 by ingesting the existing codebase (README v2.0.26, 296 passing tests, ~88% coverage); blueprint approved by user the same day and phase advanced to iterative_coding. Harness scaffolding (state.template.json + phases/*.md) created 2026-08-16 for progressive disclosure. Dev workflow: branch from develop, PR develop->main; verify runtime changes against the local Docker image (billsonline:local), not bare flask/uvicorn."

@@ -7,6 +7,7 @@ from .components import bp as components_bp
 from .adjustments import bp as adjustments_bp
 from .settings import bp as settings_bp
 from .reports import bp as reports_bp
+from .pwa import bp as pwa_bp
 
 
 def register_blueprints(app):
@@ -19,3 +20,4 @@ def register_blueprints(app):
     app.register_blueprint(adjustments_bp)
     app.register_blueprint(settings_bp)
     app.register_blueprint(reports_bp)
+    app.register_blueprint(pwa_bp)

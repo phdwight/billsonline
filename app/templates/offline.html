@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Offline | Bills Online{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="kicker">Connection Unavailable</div>
+    <h1>You're offline</h1>
+    <div class="page-subline">Cached pages remain readable until you reconnect</div>
+  </div>
+  <span class="blueprint page-icon" aria-hidden="true">
+    <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+    <svg width="22" height="22" aria-hidden="true"><use href="#icon-wifi-off"/></svg>
+  </span>
+</div>
+
+<section class="card blueprint elev-sm offline-card">
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <div class="card-kicker">Offline Mode</div>
+  <h2 class="card-title">This page hasn't been cached yet</h2>
+  <p class="card-body">
+    Bills Online couldn't reach the server. Any billing months or reports you've opened recently may still be viewable while offline, and saving new changes requires an active connection.
+  </p>
+  <div class="offline-actions">
+    <button type="button" class="btn btn-primary" data-pwa-reload>Try again</button>
+    <a class="btn btn-secondary" href="{{ url_for('home.index') }}">Go to Home</a>
+  </div>
+</section>
+{% endblock %}

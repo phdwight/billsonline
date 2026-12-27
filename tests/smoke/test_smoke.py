@@ -25,6 +25,7 @@ PAGES = [
     ("participants", "/participants"),
     ("reports", "/reports"),
     ("settings", "/settings"),
+    ("offline", "/offline"),
 ]
 
 
@@ -148,3 +149,111 @@ def test_month_creation_flow(page: Page, monitor: ErrorMonitor, base_url: str):
     expect(archived_cards.first).to_contain_text("25.00 kWh")
     snap(page, "home-archived")
     assert_page_healthy(page, monitor, "home with archived month")
+
+
+@pytest.mark.smoke
+def test_pwa_manifest_and_icons(page: Page, monitor: ErrorMonitor, base_url: str):
+    manifest_resp = page.request.get(f"{base_url}/manifest.webmanifest")
+    assert manifest_resp.ok, f"manifest returned {manifest_resp.status}"
+    assert manifest_resp.headers.get("content-type", "").startswith("application/manifest+json")
+    manifest = manifest_resp.json()
+    assert manifest["display"] == "standalone"
+    assert manifest["display_override"] == ["standalone", "minimal-ui"]
+    assert manifest["scope"] == "/"
+    assert manifest["start_url"] == "/"
+    assert len(manifest["icons"]) >= 4
+    for icon in manifest["icons"]:
+        icon_resp = page.request.get(f"{base_url}{icon['src']}")
+        assert icon_resp.ok, f"icon {icon['src']} returned {icon_resp.status}"
+        assert icon_resp.headers.get("content-type", "").startswith("image/png")
+
+    assert len(manifest["shortcuts"]) >= 3
+    for shortcut in manifest["shortcuts"]:
+        sc_resp = page.request.get(f"{base_url}{shortcut['url']}", max_redirects=0)
+        assert sc_resp.status == 200, f"shortcut {shortcut['url']} returned {sc_resp.status}"
+        for icon in shortcut["icons"]:
+            sc_icon_resp = page.request.get(f"{base_url}{icon['src']}")
+            assert sc_icon_resp.ok and sc_icon_resp.headers.get("content-type", "").startswith("image/png")
+
+    sw_resp = page.request.get(f"{base_url}/sw.js")
+    assert sw_resp.ok, f"sw.js returned {sw_resp.status}"
+    assert sw_resp.headers.get("content-type", "").startswith("text/javascript")
+    assert "no-cache" in sw_resp.headers.get("cache-control", "")
+    assert sw_resp.headers.get("service-worker-allowed") == "/"
+
+    monitor.assert_clean("pwa manifest and icons")
+
+
+@pytest.mark.smoke
+def test_pwa_service_worker_and_offline(page: Page, monitor: ErrorMonitor, base_url: str):
+    page.goto(f"{base_url}/", wait_until="networkidle")
+    page.wait_for_function(
+        "async () => { const reg = await navigator.serviceWorker.ready; return Boolean(reg && navigator.serviceWorker.controller); }",
+        timeout=15000,
+    )
+    scope = page.evaluate("async () => (await navigator.serviceWorker.ready).scope")
+    assert scope.endswith("/"), f"expected root scope, got {scope!r}"
+
+    # Visit /, /settings/, and /reports/ under SW control so they are cached in RUNTIME_CACHE.
+    page.reload(wait_until="networkidle")
+    page.goto(f"{base_url}/settings/", wait_until="networkidle")
+    page.goto(f"{base_url}/reports/", wait_until="networkidle")
+    cache_keys = page.evaluate("async () => await caches.keys()")
+    assert any(k.startswith("billsonline-static-v") for k in cache_keys), cache_keys
+    assert any(k.startswith("billsonline-runtime-v") for k in cache_keys), cache_keys
+    assert_page_healthy(page, monitor, "pwa online ready")
+
+    try:
+        page.context.set_offline(True)
+
+        # Unvisited write-only route should fall back to precached /offline.
+        page.goto(f"{base_url}/months/new", wait_until="domcontentloaded")
+        expect(page.locator("h1")).to_have_text("You're offline")
+        expect(page.locator("#pwa-offline-banner")).to_be_visible()
+
+        # Previously visited Home route should render from RUNTIME_CACHE with exact heading.
+        page.goto(f"{base_url}/", wait_until="domcontentloaded")
+        expect(page.locator("h1")).to_have_text("Billing Periods")
+        expect(page.locator("#pwa-offline-banner")).to_be_visible()
+        assert page.evaluate("() => document.body.classList.contains('is-offline')") is True
+
+        # Cached /settings/ disables POST submit & auto-submitting file input while offline.
+        page.goto(f"{base_url}/settings/", wait_until="domcontentloaded")
+        expect(page.locator("#db-file-input")).to_be_disabled()
+        expect(page.locator("label.file-input-label")).to_have_class(re.compile(r"is-offline-disabled"))
+        assert page.locator("form[method='post'] button[type='submit']").first.is_disabled() is True
+
+        # Cached /reports/ keeps GET "Generate Report" button enabled and returns 503 JSON for uncached data.
+        page.goto(f"{base_url}/reports/", wait_until="domcontentloaded")
+        expect(page.locator("#report-form button[type='submit']")).to_be_enabled()
+        report_offline = page.evaluate(
+            """async () => {
+                const r = await fetch('/reports/data?from_year=2099&from_month=1&to_year=2099&to_month=1');
+                return { status: r.status, body: await r.json() };
+            }"""
+        )
+        assert report_offline["status"] == 503
+        assert "offline" in report_offline["body"]["error"].lower()
+
+        assert monitor.page_errors == [], f"uncaught page errors while offline: {monitor.page_errors}"
+    finally:
+        page.context.set_offline(False)
+
+    # Clear intentional offline disconnect console/resource noise before online recovery check.
+    monitor.console_errors.clear()
+    monitor.bad_responses.clear()
+    page.goto(f"{base_url}/", wait_until="networkidle")
+    expect(page.locator("#pwa-offline-banner")).to_be_hidden()
+    assert page.evaluate("() => document.body.classList.contains('is-offline')") is False
+    assert_page_healthy(page, monitor, "pwa online recovery")
+
+    # Simulate multi-tab controllerchange hiding an open update banner without reloading.
+    banner_hidden = page.evaluate(
+        """() => {
+            const banner = document.getElementById('pwa-update-banner');
+            banner.hidden = false;
+            navigator.serviceWorker.dispatchEvent(new Event('controllerchange'));
+            return banner.hidden;
+        }"""
+    )
+    assert banner_hidden is True
