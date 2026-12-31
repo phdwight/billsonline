@@ -5,7 +5,11 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
-from ..repositories import ParticipantRepository
+from ..repositories import MonthParticipantRepository, ParticipantRepository
+from .home import MONTH_NAMES
+
+# Matches Participant.name; SQLite itself does not enforce the length.
+MAX_NAME = 80
 
 bp = Blueprint("participants", __name__, url_prefix="/participants")
 
@@ -38,6 +42,8 @@ def create():
     name = request.form.get("name", "").strip()
     if not name:
         flash("Name is required", "error")
+    elif len(name) > MAX_NAME:
+        flash(f"Name is too long (max {MAX_NAME} characters)", "error")
     else:
         existing = [p for p in participants_repo.list_all() if p.name.lower() == name.lower()]
         if existing:
@@ -59,6 +65,9 @@ def update(pid: int):
     if not name:
         flash("Participant name is required", "error")
         return redirect(url_for("participants.index"))
+    if len(name) > MAX_NAME:
+        flash(f"Name is too long (max {MAX_NAME} characters)", "error")
+        return redirect(url_for("participants.index"))
     existing = [p for p in participants_repo.list_all() if p.name.lower() == name.lower() and p.id != pid]
     if existing:
         flash("Another participant already has that name", "error")
@@ -72,6 +81,19 @@ def update(pid: int):
 def delete(pid: int):
     """POST /participants/<id>/delete - Delete a participant (DELETE emulation via POST)."""
     participants_repo = _get_participants_repo()
+    # A month with no members is read as "everyone", so removing a month's
+    # only participant would silently put all the others on that month.
+    sole = [
+        f"{MONTH_NAMES[bill.month - 1]} {bill.year}"
+        for bill in MonthParticipantRepository().months_where_sole_member(pid)
+    ]
+    if sole:
+        flash(
+            "Cannot delete: this is the only participant of " + ", ".join(sole)
+            + ". Link someone else to it or delete that month first.",
+            "error",
+        )
+        return _redirect_back("participants.index")
     participants_repo.delete(pid)
     flash("Participant deleted", "info")
     return _redirect_back("participants.index")

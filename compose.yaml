@@ -5,7 +5,6 @@ services:
     ports:
       - "1982:8000"
     environment:
-      - FLASK_ENV=${FLASK_ENV:-production}
       - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
       - DATABASE_URL=sqlite:////app/instance/billsonline.db
     volumes:

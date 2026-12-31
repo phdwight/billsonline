@@ -17,7 +17,7 @@ from ..repositories import (
     MonthParticipantRepository,
     PhotoRepository,
 )
-from .bill_calculator import BillCalculator, VALID_SPLIT_METHODS
+from .bill_calculator import BillCalculator, VALID_SPLIT_METHODS, compute_base_map
 
 
 class MonthService:
@@ -58,7 +58,10 @@ class MonthService:
         member_ids = {m.participant_id for m in month_members}
 
         # Backfill default membership for legacy months
-        if not member_ids and participants:
+        if not member_ids and participants and bill.archived:
+            # Archived months are read-only: show everyone without writing.
+            member_ids = {p.id for p in participants}
+        elif not member_ids and participants:
             try:
                 for p in participants:
                     self.month_part_repo.add(bill.id, p.id)
@@ -92,12 +95,10 @@ class MonthService:
                 }
 
             usage_by_pid = {r.participant_id: r.usage() for r in readings}
-            total_usage = sum(usage_by_pid.values())
             member_participants = [p for p in participants if not member_ids or p.id in member_ids]
 
             for comp in components:
-                base_map = self._compute_base_map(comp, member_participants, usage_by_pid, total_usage)
-                dynamic_base_maps[comp.id] = base_map
+                dynamic_base_maps[comp.id] = compute_base_map(comp, member_participants, usage_by_pid)
 
             dynamic_contributions = self.calculator.compute_contributions_dynamic(
                 bill=bill,
@@ -159,19 +160,14 @@ class MonthService:
         comp: BillComponent,
         participants: List[Participant],
         usage_by_pid: Dict[int, float],
-        total_usage: float,
+        total_usage: float | None = None,
     ) -> Dict[int, float]:
-        """Compute base contribution map for a component."""
-        base_map = {}
-        if comp.split_method == 'usage':
-            for p in participants:
-                u = usage_by_pid.get(p.id, 0.0)
-                base_map[p.id] = (comp.amount * (u / total_usage)) if total_usage > 0 else 0.0
-        else:
-            share = (comp.amount / len(participants)) if participants else 0.0
-            for p in participants:
-                base_map[p.id] = share
-        return base_map
+        """Base (pre-adjustment) share per participant for a component.
+
+        `total_usage` is accepted for backward compatibility; the total is
+        always derived from the given participants' own usage.
+        """
+        return compute_base_map(comp, participants, usage_by_pid)
 
     # pylint: disable=too-many-arguments
     def create_month_with_components(

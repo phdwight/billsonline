@@ -13,7 +13,6 @@
     <a class="btn btn-secondary" href="{{ url_for('months.new') }}">New Month</a>
     <a class="btn btn-secondary" href="{{ url_for('participants.index') }}">Participants</a>
     <a class="btn btn-secondary" href="{{ url_for('months.archived') }}">Archived</a>
-    <a class="btn btn-secondary" href="?compact={{ 0 if request.args.get('compact') else 1 }}">{{ 'Compact: Off' if request.args.get('compact') else 'Compact: On' }}</a>
   </div>
 </section>
 <section class="grid">

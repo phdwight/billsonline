@@ -10,6 +10,7 @@ import io
 import os
 from datetime import date
 from typing import Any, Dict
+from xml.sax.saxutils import escape as _esc
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -219,7 +220,7 @@ def build_month_pdf(data: Dict[str, Any], photos=None) -> bytes:
         rows.append([
             comp.name,
             METHOD_DESC.get(comp.split_method, comp.split_method),
-            Paragraph(shares, st["cell_muted"]),
+            Paragraph(_esc(shares), st["cell_muted"]),
             _php(float(comp.amount or 0)),
         ])
     grand = sum(float(c.amount or 0) for c in components)
@@ -245,17 +246,22 @@ def build_month_pdf(data: Dict[str, Any], photos=None) -> bytes:
             base = (base_maps.get(comp.id) or {}).get(p.id, 0.0)
             targets = rule.get("targets") or {}
             parts = []
+            # The calculator shares the base among member targets by weight.
+            weight_total = sum(
+                float(v or 0) for k, v in targets.items() if int(str(k)) in member_ids
+            )
             for tpid, val in targets.items():
                 tname = name_by_id.get(int(str(tpid)), str(tpid))
                 val = float(val or 0)
                 if mode == "percent":
-                    parts.append(f"{tname}: {val:.2f}% ({_php(base * val / 100)})")
+                    got = base * val / weight_total if weight_total > 0 and int(str(tpid)) in member_ids else 0.0
+                    parts.append(f"{tname}: {val:.2f}% ({_php(got)})")
                 else:
                     parts.append(f"{tname}: {_php(val)}")
             redis_rows.append([
                 comp.name, p.name, mode.capitalize(),
-                Paragraph(", ".join(parts) if parts else "—", st["cell"]),
-                Paragraph(adj.get("notes") or "—", st["cell_muted"]),
+                Paragraph(_esc(", ".join(parts)) if parts else "—", st["cell"]),
+                Paragraph(_esc(adj.get("notes") or "—"), st["cell_muted"]),
             ])
     if redis_rows:
         story.append(Paragraph("Advanced Redistribution", st["h2"]))
@@ -312,7 +318,7 @@ def build_month_pdf(data: Dict[str, Any], photos=None) -> bytes:
             cell_w = cell_w * (max_h / img_h)
             img_h = max_h
         photo_cells.append([
-            Paragraph(caption, st["cell_muted"]),
+            Paragraph(_esc(caption), st["cell_muted"]),
             RLImage(io.BytesIO(photo.data), width=cell_w, height=img_h),
         ])
 

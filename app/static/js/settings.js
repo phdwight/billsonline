@@ -12,7 +12,7 @@
    * Show an alert if there's a success message (for visibility)
    */
   function showFlashAlert() {
-    const successMsg = document.querySelector('.status-success');
+    const successMsg = document.querySelector('.flashes li.success');
     if (successMsg) {
       // Scroll to top to ensure message is visible
       window.scrollTo(0, 0);

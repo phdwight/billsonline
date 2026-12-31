@@ -1,29 +1,29 @@
 {
   "phase": "iterative_coding",
-  "concept_summary": "Bills Online — a Flask web app (v2.0.26) for splitting monthly household utility bills among housemates. Each month is a billing period with dynamic bill components (Electricity, Water, Internet, Rent, ...) split by one of four methods: equal, usage (meter readings, tenths of kWh), percentage, or fixed amount. Supports redistribution rules (shift an excluded person's share to others by percent or fixed peso amounts), bill/meter photos (compressed, stored in DB), archive/unarchive of months, printable PDF export, reports (contribution pie, consumption trend, stacked kWh bars), a People Directory, and SQLite backup/restore with automatic schema upgrade. UI is the 'Industry' steel-blue design system, responsive, CSRF-protected.",
+  "concept_summary": "Bills Online — a Flask web app (v2.0.38 at the time of the last review; VERSION is authoritative) for splitting monthly household utility bills among housemates. Each month is a billing period with dynamic bill components (Electricity, Water, Internet, Rent, ...) split by one of four methods: equal, usage (meter readings, tenths of kWh), percentage, or fixed amount. Supports redistribution rules (shift an excluded person's share to others by percent or fixed peso amounts), bill/meter photos (compressed, stored in DB), archive/unarchive of months, printable PDF export, reports (contribution pie, consumption trend, stacked kWh bars), a People Directory, SQLite backup/restore (uploads are validated; the schema is upgraded in place), and an installable PWA with an offline page. There is no authentication: it is meant for a trusted network or behind an authenticating proxy. UI is the 'Industry' steel-blue design system, responsive, CSRF-protected.",
   "approved_stack": {
     "language": "Python 3.12",
     "framework": "Flask (app factory pattern), served via uvicorn ASGI wrapper (asgi.py) in Docker; wsgi.py for dev",
-    "database": "SQLite via SQLAlchemy, Alembic migrations (auto-upgrade on restore)",
+    "database": "SQLite via Flask-SQLAlchemy. The app manages its own schema: app/schema.py ensure_schema() runs at startup and after restore (create missing tables, add missing columns, migrate legacy photos, purge orphan rows). The Alembic revisions in migrations/ are historical and are not run",
     "frontend": "Jinja2 templates + vanilla JS + custom CSS ('Industry' design system), Lucide icons",
     "forms": "Flask-WTF / WTForms with CSRF",
-    "images": "Pillow (EXIF-rotate, strip metadata, downscale 1600px, JPEG)",
+    "images": "Pillow + pillow-heif (HEIC/HEIF input, 15 MB cap, EXIF-rotate, strip metadata, downscale 1600px, JPEG quality 72)",
     "pdf": "reportlab",
-    "testing": "pytest + pytest-bdd (Gherkin, 277 backend tests) + Playwright (19 UI tests), ~88% coverage, 80% CI minimum",
+    "testing": "pytest + pytest-bdd (Gherkin) and plain pytest: 373 backend tests, 19 Playwright UI tests, 12 Docker smoke cases; ~91% coverage of app/, 80% CI minimum. tests/conftest.py points the default DATABASE_URL at a temp file so no fixture can touch a real database",
     "ci_cd": "GitHub Actions: tests on PRs to main; on merge, patch-version bump + git tag + multi-arch image push to ghcr.io/phdwight/billsonline",
     "deployment": "Docker / docker compose, named volume for SQLite; fronted by Cloudflare Tunnel in production (chunked-body quirk handled by asgi.py buffering)"
   },
   "architecture_approved": true,
   "prior_architecture": null,
   "file_tree": {
-    "app/": "factory.py (app factory), config.py, extensions.py (db/migrate/csrf), models.py (7 SQLAlchemy models), repositories.py (data access), forms.py, version.py",
-    "app/routes/": "registration.py, home.py, admin.py, months.py (CRUD/readings/PDF), participants.py, components.py (+photos), adjustments.py, reports.py, settings.py (directory/backup/restore), pwa.py (manifest/sw.js/offline)",
+    "app/": "factory.py (app factory, security headers, static URL versioning), config.py, extensions.py (db/migrate/csrf), schema.py (ensure_schema), models.py (7 SQLAlchemy models), repositories.py (data access + delete cascades), forms.py, version.py",
+    "app/routes/": "registration.py, _parsing.py (shared input parsing), home.py, admin.py, months.py (CRUD/readings/PDF), participants.py, components.py (+photos), adjustments.py, reports.py, settings.py (directory/backup/restore), pwa.py (manifest/sw.js/offline)",
     "app/services/": "bill_calculator.py, month_service.py, adjustment_service.py, image_service.py, pdf_service.py",
     "app/templates/": "base, index, month_detail, new_month, edit_month, archived, admin, participants, reports, settings, offline, sw.js",
-    "app/static/": "style.css, icons/ (192/512 any & maskable PNGs), js/{industry,month-detail,admin,settings,favicon,pwa}.js, bundled fonts",
-    "tests/": "bdd/ (backend, pytest-bdd + plain pytest), features/ (16 Gherkin files), ui/ (Playwright + Gherkin)",
-    "migrations/": "Alembic env + 6 versions",
-    "root": "main.py/asgi.py (ASGI), wsgi.py, Dockerfile, compose.yaml, requirements*.txt, VERSION, pytest.ini"
+    "app/static/": "style.css, icons/ (192/512 any & maskable PNGs), js/{industry,month-detail,admin,settings,favicon,pwa}.js, bundled fonts, favicons",
+    "tests/": "conftest.py (throwaway default DB), bdd/ (backend, pytest-bdd + plain pytest), features/ (16 Gherkin files), ui/ (Playwright + Gherkin), smoke/ (Playwright against the Docker image)",
+    "migrations/": "Alembic env + 6 historical versions (not run by the app)",
+    "root": "main.py/asgi.py (ASGI), wsgi.py, Dockerfile, compose.yaml, requirements*.txt, VERSION, pytest.ini, scripts/smoke.sh, README.md (user docs), handoff.md (maintainer docs)"
   },
   "component_checklist": [
     { "name": "models_and_migrations", "depends_on": [], "status": "built" },
@@ -76,6 +76,12 @@
       "depends_on": ["templates_and_static", "modern_web_guidance_updates"],
       "status": "built",
       "description": "Proper Progressive Web App support: standards-compliant web app manifest (/manifest.webmanifest), vector-rasterized 192/512 any & maskable PNG icons, version-keyed CSRF-safe service worker (/sw.js) with precaching/SWR/Network-First/cache-trimming/explicit update flow, dedicated /offline page, client lifecycle & install/update/offline UX (pwa.js), safe-area/standalone CSS polish, and BDD + Docker Playwright smoke tests"
+    },
+    {
+      "name": "codebase_review_hardening_docs",
+      "depends_on": ["routes_and_forms", "settings_backup_restore", "pdf_service", "pwa_support"],
+      "status": "in_review",
+      "description": "Five review rounds over the whole codebase (round 5 found no defects). Fixed with regression tests in tests/bdd/test_review_hardening.py: one shared split definition (compute_base_map) so a component is always charged in full and non-members never affect the math; atomic adjustment saves; delete cascades + startup purge of orphan rows/stale references (SQLite reuses ids); app-managed schema upgrade (app/schema.py) at startup and restore; restore validates the upload and backup download is a snapshot; input hardening (finite/centavo amounts, ids, pages, name lengths); cross-month component checks; PDF escaping; confirm-dialog XSS; blank readings skipped; static URL versioning; test suite isolated from the real database (tests/conftest.py). Docs rewritten to match the code: README.md, handoff.md, tests/ui/README.md, AGENTS.md; tracked junk (.coverage, .DS_Store) untracked; unused FLASK_ENV dropped from compose.yaml"
     }
   ],
   "notes": "state.json reconstructed 2026-08-16 by ingesting the existing codebase (README v2.0.26, 296 passing tests, ~88% coverage); blueprint approved by user the same day and phase advanced to iterative_coding. Harness scaffolding (state.template.json + phases/*.md) created 2026-08-16 for progressive disclosure. Dev workflow: branch from develop, PR develop->main; verify runtime changes against the local Docker image (billsonline:local), not bare flask/uvicorn."

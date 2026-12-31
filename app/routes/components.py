@@ -9,11 +9,16 @@ from ..models import BillComponent
 from ..repositories import (
     MonthlyBillRepository,
     BillComponentRepository,
+    MonthParticipantRepository,
     PhotoRepository,
 )
 from ..services.bill_calculator import VALID_SPLIT_METHODS
 from ..services.image_service import ImageError, compress_image
 from ..services.month_service import MonthService
+from ._parsing import parse_money, parse_id, parse_position
+
+# Matches BillComponent.name; SQLite itself does not enforce the length.
+MAX_COMPONENT_NAME = 64
 
 bp = Blueprint("components", __name__, url_prefix="/months/<int:bill_id>/components")
 
@@ -49,22 +54,19 @@ def create(bill_id: int):
 
     name = (request.form.get("component_name") or "").strip()
     split = request.form.get("component_split_method") or "equal"
-    try:
-        amount = float(request.form.get("component_amount") or 0)
-    except ValueError:
-        amount = -1
-    try:
-        position = int(request.form.get("component_position") or 0)
-    except ValueError:
-        position = 0
+    amount = parse_money(request.form.get("component_amount") or 0)
+    position = parse_position(request.form.get("component_position")) or 0
 
     if not name:
         flash("Component name is required", "error")
         return redirect(url_for("months.show", bill_id=bill.id))
+    if len(name) > MAX_COMPONENT_NAME:
+        flash(f"Component name is too long (max {MAX_COMPONENT_NAME} characters)", "error")
+        return redirect(url_for("months.show", bill_id=bill.id))
     if split not in VALID_SPLIT_METHODS:
         flash(f"Split method must be one of {', '.join(VALID_SPLIT_METHODS)}", "error")
         return redirect(url_for("months.show", bill_id=bill.id))
-    if amount < 0:
+    if amount is None:
         flash("Amount must be a non-negative number", "error")
         return redirect(url_for("months.show", bill_id=bill.id))
 
@@ -92,6 +94,11 @@ def update(bill_id: int, component_id: int):
         flash("This month is archived. Unarchive to make changes.", "error")
         return redirect(url_for("months.show", bill_id=bill.id))
 
+    component = db.session.get(BillComponent, component_id)
+    if component is None or component.month_id != bill.id:
+        flash("Component not found", "error")
+        return redirect(url_for("months.show", bill_id=bill.id))
+
     name = (request.form.get("name") or "").strip()
     split = request.form.get("split_method") or None
     amount = request.form.get("amount")
@@ -99,20 +106,19 @@ def update(bill_id: int, component_id: int):
     amt_f = None
     pos_i = None
 
+    if len(name) > MAX_COMPONENT_NAME:
+        flash(f"Component name is too long (max {MAX_COMPONENT_NAME} characters)", "error")
+        return redirect(url_for("months.show", bill_id=bill.id))
+
     if amount is not None and amount != "":
-        try:
-            amt_f = float(amount)
-        except ValueError:
-            flash("Amount must be a number", "error")
-            return redirect(url_for("months.show", bill_id=bill.id))
-        if amt_f < 0:
-            flash("Amount must be non-negative", "error")
+        amt_f = parse_money(amount)
+        if amt_f is None:
+            flash("Amount must be a non-negative number", "error")
             return redirect(url_for("months.show", bill_id=bill.id))
 
     if position is not None and position != "":
-        try:
-            pos_i = int(position)
-        except ValueError:
+        pos_i = parse_position(position)
+        if pos_i is None:
             flash("Position must be an integer", "error")
             return redirect(url_for("months.show", bill_id=bill.id))
 
@@ -122,14 +128,45 @@ def update(bill_id: int, component_id: int):
 
     # Optional per-participant shares for 'percentage'/'amount' splits (dist_<pid> fields)
     distribution = {}
+    has_share_fields = False
     for key, value in request.form.items():
-        if not key.startswith("dist_") or value == "":
+        if not key.startswith("dist_"):
             continue
-        try:
-            pid = int(key.split("_", 1)[1])
-            distribution[str(pid)] = float(value)
-        except ValueError:
+        has_share_fields = True
+        if value == "":
             continue
+        suffix = key.split("_", 1)[1]
+        share = parse_money(value)
+        if parse_id(suffix) is None:
+            continue
+        if share is None:
+            flash("Custom shares must be non-negative numbers. Nothing was saved.", "error")
+            return redirect(url_for("months.show", bill_id=bill.id))
+        distribution[str(int(suffix))] = share
+
+    # Fixed-amount shares are charged as entered, so they must add up to the
+    # bill; otherwise the per-person rows would not sum to the component total.
+    new_method = split or component.split_method
+    member_ids = {str(m.participant_id) for m in MonthParticipantRepository().list_for_month(bill.id)}
+    if has_share_fields and member_ids:
+        # The form only has inputs for members. Keep the stored shares of
+        # people currently unlinked, so re-linking them restores their share.
+        for key, value in (component.distribution or {}).items():
+            if str(key) not in member_ids:
+                distribution.setdefault(str(key), value)
+    if new_method == 'amount':
+        new_amount = amt_f if amt_f is not None else float(component.amount or 0)
+        shares = distribution if has_share_fields else (component.distribution or {})
+        shares_total = sum(
+            float(v or 0) for k, v in shares.items() if not member_ids or str(k) in member_ids
+        )
+        if shares_total > 0 and abs(shares_total - new_amount) > 0.01:
+            flash(
+                f"Custom amounts must add up to the bill total "
+                f"(₱{shares_total:,.2f} of ₱{new_amount:,.2f}). Nothing was saved.",
+                "error",
+            )
+            return redirect(url_for("months.show", bill_id=bill.id))
 
     try:
         component_repo.update(
@@ -138,7 +175,8 @@ def update(bill_id: int, component_id: int):
             amount=amt_f,
             split_method=split,
             position=pos_i,
-            distribution=(distribution or None),
+            # Share fields present but all blank means "clear the shares".
+            distribution=(distribution if has_share_fields else None),
         )
     except IntegrityError:
         db.session.rollback()
@@ -161,8 +199,12 @@ def delete(bill_id: int, component_id: int):
     if bill.archived:
         flash("This month is archived. Unarchive to make changes.", "error")
         return redirect(url_for("months.show", bill_id=bill.id))
+    component = db.session.get(BillComponent, component_id)
+    if component is None or component.month_id != bill.id:
+        flash("Component not found", "error")
+        return redirect(url_for("months.show", bill_id=bill.id))
+    # The repository also removes the component's adjustments and photos.
     component_repo.delete(component_id)
-    PhotoRepository().delete_for_component(component_id)
     flash("Component deleted", "info")
     return redirect(url_for("months.show", bill_id=bill.id))
 

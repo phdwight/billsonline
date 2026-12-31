@@ -15,19 +15,31 @@ def create_app(config_object: type[Config] | None = None) -> Flask:
     csrf.init_app(app)
 
     with app.app_context():
-        from . import models  # noqa: F401 ensure models are registered
-        db.create_all()
-        from .repositories import migrate_component_images_to_photos
-        migrate_component_images_to_photos()
+        from .schema import ensure_schema
+        ensure_schema()
 
     # register blueprints (organized by domain following SOLID principles)
     from .routes import register_blueprints
     register_blueprints(app)
 
+    # Version every static URL. The service worker serves /static/ from its
+    # cache first, so without this the first page view after an upgrade
+    # pairs new HTML with the previous release's JS/CSS.
+    @app.url_defaults
+    def version_static_urls(endpoint, values):
+        if endpoint == "static":
+            values.setdefault("v", get_version())
+
     # Add version to template context
     @app.context_processor
     def inject_version():
         return {'app_version': get_version()}
+
+    @app.errorhandler(OverflowError)
+    def id_out_of_range(_exc):
+        # An id beyond SQLite's 64-bit range cannot exist: not found, not a crash.
+        db.session.rollback()
+        return "Not Found", 404
 
     @app.before_request
     def detect_pending_flashes():

@@ -42,14 +42,17 @@ def create_test_app():
     temp_dir = tempfile.mkdtemp()
     db_path = os.path.join(temp_dir, "test_ui.db")
     
-    app = create_app()
-    app.config.update({
-        "TESTING": True,
-        "WTF_CSRF_ENABLED": False,  # Disable CSRF for testing
-        "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_path}",
-        "SECRET_KEY": "test-secret-key",
-    })
-    
+    # The engine binds to the URI when create_app() runs; updating
+    # app.config afterwards would leave the app on the default
+    # ./billsonline.db (the developer's real local database).
+    from app.config import Config
+    cfg = Config()
+    cfg.SQLALCHEMY_DATABASE_URI = f"sqlite:///{db_path}"
+    cfg.SECRET_KEY = "test-secret-key"
+    cfg.WTF_CSRF_ENABLED = False  # Disable CSRF for testing
+    cfg.TESTING = True
+    app = create_app(cfg)
+
     # Create tables
     with app.app_context():
         from app.extensions import db

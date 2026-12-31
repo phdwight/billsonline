@@ -7,6 +7,7 @@ from flask import Blueprint, render_template, request
 
 from ..repositories import MonthlyBillRepository, ParticipantRepository
 from ..forms import MonthForm
+from ._parsing import parse_page
 
 bp = Blueprint("admin", __name__)
 
@@ -27,7 +28,7 @@ def admin():
     bill_repo = _get_bill_repo()
     participants_repo = _get_participants_repo()
 
-    page = int(request.args.get("page", 1) or 1)
+    page = parse_page(request.args)
     per_page = 10
     pagination = bill_repo.list_paginated(page=page, per_page=per_page, archived=False)
     participants = participants_repo.list_all()

@@ -599,6 +599,7 @@ details.redis-details > summary {
 }
 .flashes li.error { border-left-color: var(--color-error); color: var(--color-error); }
 .flashes li.success, .flashes li.info { border-left-color: var(--color-accent); }
+.flashes li.warning { border-left-color: #b7791f; color: #8a5a12; }
 .upload-status .status-error { color: var(--color-error); font-size: 13px; }
 .upload-status .status-success { color: var(--color-accent-700); font-size: 13px; }
 .warning-text { color: var(--color-error); font-size: 13px; }
