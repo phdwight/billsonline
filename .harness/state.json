@@ -80,7 +80,7 @@
     {
       "name": "codebase_review_hardening_docs",
       "depends_on": ["routes_and_forms", "settings_backup_restore", "pdf_service", "pwa_support"],
-      "status": "in_review",
+      "status": "built",
       "description": "Five review rounds over the whole codebase (round 5 found no defects). Fixed with regression tests in tests/bdd/test_review_hardening.py: one shared split definition (compute_base_map) so a component is always charged in full and non-members never affect the math; atomic adjustment saves; delete cascades + startup purge of orphan rows/stale references (SQLite reuses ids); app-managed schema upgrade (app/schema.py) at startup and restore; restore validates the upload and backup download is a snapshot; input hardening (finite/centavo amounts, ids, pages, name lengths); cross-month component checks; PDF escaping; confirm-dialog XSS; blank readings skipped; static URL versioning; test suite isolated from the real database (tests/conftest.py). Docs rewritten to match the code: README.md, handoff.md, tests/ui/README.md, AGENTS.md; tracked junk (.coverage, .DS_Store) untracked; unused FLASK_ENV dropped from compose.yaml"
     }
   ],
