@@ -13,6 +13,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application code
 COPY . .
 
+# Release builds pass the version CI just tagged; it replaces the repository's
+# VERSION file, which is only the base for local development.
+ARG APP_VERSION=""
+RUN if [ -n "$APP_VERSION" ]; then printf '%s\n' "$APP_VERSION" > VERSION; fi
+
 # Create non-root user for security; pre-create the instance dir so a fresh
 # volume mounted there is writable by appuser
 RUN useradd --create-home --shell /bin/bash appuser && \
