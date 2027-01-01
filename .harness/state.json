@@ -9,8 +9,8 @@
     "forms": "Flask-WTF / WTForms with CSRF",
     "images": "Pillow + pillow-heif (HEIC/HEIF input, 15 MB cap, EXIF-rotate, strip metadata, downscale 1600px, JPEG quality 72)",
     "pdf": "reportlab",
-    "testing": "pytest + pytest-bdd (Gherkin) and plain pytest: 373 backend tests, 19 Playwright UI tests, 12 Docker smoke cases; ~91% coverage of app/, 80% CI minimum. tests/conftest.py points the default DATABASE_URL at a temp file so no fixture can touch a real database",
-    "ci_cd": "GitHub Actions: tests on PRs to main; on merge, patch-version bump + git tag + multi-arch image push to ghcr.io/phdwight/billsonline",
+    "testing": "pytest + pytest-bdd (Gherkin) and plain pytest: 380 backend tests, 19 Playwright UI tests, 12 Docker smoke cases; ~91% coverage of app/, 80% CI minimum. tests/conftest.py points the default DATABASE_URL at a temp file so no fixture can touch a real database",
+    "ci_cd": "GitHub Actions: tests on PRs to main; on merge, compute the next version from the latest v* tag (scripts/next_version.sh), tag the merged commit, and push a multi-arch image to ghcr.io/phdwight/billsonline with the version baked in via the APP_VERSION build arg. CI commits nothing to main, which is protected (changes only through pull requests, administrators included)",
     "deployment": "Docker / docker compose, named volume for SQLite; fronted by Cloudflare Tunnel in production (chunked-body quirk handled by asgi.py buffering)"
   },
   "architecture_approved": true,
@@ -23,65 +23,221 @@
     "app/static/": "style.css, icons/ (192/512 any & maskable PNGs), js/{industry,month-detail,admin,settings,favicon,pwa}.js, bundled fonts, favicons",
     "tests/": "conftest.py (throwaway default DB), bdd/ (backend, pytest-bdd + plain pytest), features/ (16 Gherkin files), ui/ (Playwright + Gherkin), smoke/ (Playwright against the Docker image)",
     "migrations/": "Alembic env + 6 historical versions (not run by the app)",
-    "root": "main.py/asgi.py (ASGI), wsgi.py, Dockerfile, compose.yaml, requirements*.txt, VERSION, pytest.ini, scripts/smoke.sh, README.md (user docs), handoff.md (maintainer docs)"
+    "root": "main.py/asgi.py (ASGI), wsgi.py, Dockerfile, compose.yaml, requirements*.txt, VERSION, pytest.ini, scripts/smoke.sh, scripts/next_version.sh, README.md (user docs), handoff.md (maintainer docs)"
   },
   "component_checklist": [
-    { "name": "models_and_migrations", "depends_on": [], "status": "built" },
-    { "name": "repositories", "depends_on": ["models_and_migrations"], "status": "built" },
-    { "name": "bill_calculator_service", "depends_on": ["repositories"], "status": "built" },
-    { "name": "month_service", "depends_on": ["bill_calculator_service"], "status": "built" },
-    { "name": "adjustment_service", "depends_on": ["bill_calculator_service"], "status": "built" },
-    { "name": "image_service", "depends_on": [], "status": "built" },
-    { "name": "pdf_service", "depends_on": ["month_service"], "status": "built" },
-    { "name": "routes_and_forms", "depends_on": ["month_service", "adjustment_service", "image_service", "pdf_service"], "status": "built" },
-    { "name": "templates_and_static", "depends_on": ["routes_and_forms"], "status": "built" },
-    { "name": "reports", "depends_on": ["routes_and_forms"], "status": "built" },
-    { "name": "settings_backup_restore", "depends_on": ["routes_and_forms"], "status": "built" },
-    { "name": "ci_cd_docker", "depends_on": [], "status": "built" },
-    { "name": "local_dev_docs_pyenv", "depends_on": [], "status": "built", "description": "README.md + handoff.md local-Python instructions: create pyenv virtualenv billsonline-env first (matches committed .python-version), use python -m pip for all installs" },
-    { "name": "harness_progressive_disclosure", "depends_on": [], "status": "built", "description": "Thin CLAUDE.md bootstrap + .harness/phases/*.md (idea_gathering, codebase_ingestion, tech_stack_selection, architecture_design, iterative_coding) + state.template.json; phase rules load only when their phase is active" },
-    { "name": "local_smoke_testing", "depends_on": ["ci_cd_docker"], "status": "built", "description": "scripts/smoke.sh deploys billsonline:local in Docker and runs tests/smoke/ Playwright suite: screenshots every page for visual inspection, fails on console/page/HTTP errors; wired into iterative_coding phase verification and README" },
-    { "name": "ci_actions_node24_bump", "depends_on": ["ci_cd_docker"], "status": "built", "description": "docker-build.yml actions bumped off deprecated Node 20 runtimes to latest majors: checkout v7, setup-python v7, qemu/buildx/login v4, metadata v6, build-push v7" },
-    { "name": "release_sync_develop", "depends_on": [], "status": "built", "description": "Release rule in iterative_coding.md: after every PR merge to main, fast-forward develop to origin/main (--ff-only) and push, so CI's version-bump commit doesn't leave the branches diverged" },
-    { "name": "ci_pr_build_ref_race", "depends_on": ["ci_cd_docker"], "status": "built", "description": "build-and-push checks out github.event.pull_request.head.sha on PR events instead of the refs/pull/N/merge ref, which GitHub deletes the moment auto-merge lands the PR (fixed the recurring 'couldn't find remote ref' failure)" },
-    { "name": "compose_data_dir_override", "depends_on": ["ci_cd_docker"], "status": "built", "description": "compose.yaml mounts ${APP_DATA_DIR:-app-data} at /app/instance: unset keeps the Docker-managed app-data named volume; set to an absolute path it becomes a bind mount (e.g. a NAS directory the user can see and snapshot). Verified both resolutions with docker compose config" },
-    { "name": "archived_card_greyed_style", "depends_on": ["templates_and_static"], "status": "built", "description": "Home-page month cards for archived months get an is-archived class (index.html) styled slightly greyed out: opacity .65, grayscale(.4), faint grey wash; hover restores full clarity. Smoke flow extended to archive the created month and assert/screenshot the greyed card (home-archived.png)" },
-    { "name": "animated_favicon", "depends_on": ["templates_and_static"], "status": "built", "description": "js/favicon.js redraws the bolt icon on a 64px canvas with a 2.4s breathing glow and swaps all link[rel=icon] hrefs to data-URL frames at 10fps (setInterval, so background tabs degrade to ~1fps instead of stopping like rAF). Static favicon.svg remains the fallback for no-JS / no-Path2D / prefers-reduced-motion. Loaded via defer in base.html; smoke test test_favicon_animates asserts frames are data:image/png and change over time" },
+    {
+      "name": "models_and_migrations",
+      "depends_on": [],
+      "status": "built"
+    },
+    {
+      "name": "repositories",
+      "depends_on": [
+        "models_and_migrations"
+      ],
+      "status": "built"
+    },
+    {
+      "name": "bill_calculator_service",
+      "depends_on": [
+        "repositories"
+      ],
+      "status": "built"
+    },
+    {
+      "name": "month_service",
+      "depends_on": [
+        "bill_calculator_service"
+      ],
+      "status": "built"
+    },
+    {
+      "name": "adjustment_service",
+      "depends_on": [
+        "bill_calculator_service"
+      ],
+      "status": "built"
+    },
+    {
+      "name": "image_service",
+      "depends_on": [],
+      "status": "built"
+    },
+    {
+      "name": "pdf_service",
+      "depends_on": [
+        "month_service"
+      ],
+      "status": "built"
+    },
+    {
+      "name": "routes_and_forms",
+      "depends_on": [
+        "month_service",
+        "adjustment_service",
+        "image_service",
+        "pdf_service"
+      ],
+      "status": "built"
+    },
+    {
+      "name": "templates_and_static",
+      "depends_on": [
+        "routes_and_forms"
+      ],
+      "status": "built"
+    },
+    {
+      "name": "reports",
+      "depends_on": [
+        "routes_and_forms"
+      ],
+      "status": "built"
+    },
+    {
+      "name": "settings_backup_restore",
+      "depends_on": [
+        "routes_and_forms"
+      ],
+      "status": "built"
+    },
+    {
+      "name": "ci_cd_docker",
+      "depends_on": [],
+      "status": "built"
+    },
+    {
+      "name": "local_dev_docs_pyenv",
+      "depends_on": [],
+      "status": "built",
+      "description": "README.md + handoff.md local-Python instructions: create pyenv virtualenv billsonline-env first (matches committed .python-version), use python -m pip for all installs"
+    },
+    {
+      "name": "harness_progressive_disclosure",
+      "depends_on": [],
+      "status": "built",
+      "description": "Thin CLAUDE.md bootstrap + .harness/phases/*.md (idea_gathering, codebase_ingestion, tech_stack_selection, architecture_design, iterative_coding) + state.template.json; phase rules load only when their phase is active"
+    },
+    {
+      "name": "local_smoke_testing",
+      "depends_on": [
+        "ci_cd_docker"
+      ],
+      "status": "built",
+      "description": "scripts/smoke.sh deploys billsonline:local in Docker and runs tests/smoke/ Playwright suite: screenshots every page for visual inspection, fails on console/page/HTTP errors; wired into iterative_coding phase verification and README"
+    },
+    {
+      "name": "ci_actions_node24_bump",
+      "depends_on": [
+        "ci_cd_docker"
+      ],
+      "status": "built",
+      "description": "docker-build.yml actions bumped off deprecated Node 20 runtimes to latest majors: checkout v7, setup-python v7, qemu/buildx/login v4, metadata v6, build-push v7"
+    },
+    {
+      "name": "release_sync_develop",
+      "depends_on": [],
+      "status": "built",
+      "description": "Release rule in iterative_coding.md: after every PR merge to main, fast-forward develop to origin/main (--ff-only) and push, so CI's version-bump commit doesn't leave the branches diverged"
+    },
+    {
+      "name": "ci_pr_build_ref_race",
+      "depends_on": [
+        "ci_cd_docker"
+      ],
+      "status": "built",
+      "description": "build-and-push checks out github.event.pull_request.head.sha on PR events instead of the refs/pull/N/merge ref, which GitHub deletes the moment auto-merge lands the PR (fixed the recurring 'couldn't find remote ref' failure)"
+    },
+    {
+      "name": "compose_data_dir_override",
+      "depends_on": [
+        "ci_cd_docker"
+      ],
+      "status": "built",
+      "description": "compose.yaml mounts ${APP_DATA_DIR:-app-data} at /app/instance: unset keeps the Docker-managed app-data named volume; set to an absolute path it becomes a bind mount (e.g. a NAS directory the user can see and snapshot). Verified both resolutions with docker compose config"
+    },
+    {
+      "name": "archived_card_greyed_style",
+      "depends_on": [
+        "templates_and_static"
+      ],
+      "status": "built",
+      "description": "Home-page month cards for archived months get an is-archived class (index.html) styled slightly greyed out: opacity .65, grayscale(.4), faint grey wash; hover restores full clarity. Smoke flow extended to archive the created month and assert/screenshot the greyed card (home-archived.png)"
+    },
+    {
+      "name": "animated_favicon",
+      "depends_on": [
+        "templates_and_static"
+      ],
+      "status": "built",
+      "description": "js/favicon.js redraws the bolt icon on a 64px canvas with a 2.4s breathing glow and swaps all link[rel=icon] hrefs to data-URL frames at 10fps (setInterval, so background tabs degrade to ~1fps instead of stopping like rAF). Static favicon.svg remains the fallback for no-JS / no-Path2D / prefers-reduced-motion. Loaded via defer in base.html; smoke test test_favicon_animates asserts frames are data:image/png and change over time"
+    },
     {
       "name": "modern_web_guidance_updates",
-      "depends_on": ["templates_and_static", "reports", "settings_backup_restore"],
+      "depends_on": [
+        "templates_and_static",
+        "reports",
+        "settings_backup_restore"
+      ],
       "status": "built",
       "description": "Modern Web Guidance compliance updates: SRI/CORS/Referrer-Policy on Chart.js, Flask security response headers & hardened session cookie defaults, safe DOM construction with replaceChildren() replacing innerHTML sinks, Google Fonts moved from CSS @import to <link rel=preconnect/stylesheet>, deferred scripts, image dimensions/lazy-loading, unique page <title>s, skip-to-content link, fixed heading hierarchies, accessible decorative SVGs & icon-only buttons, explicit form labels & :user-invalid & visually-hidden file inputs & accent-color, keyboard-scrollable table regions with th[scope], accessible <progress> spinner, prefers-reduced-motion, rem typography + text-wrap, 100dvh, and non-overmatching :not(:disabled) button selectors"
     },
     {
       "name": "monthly_total_consumption_display",
-      "depends_on": ["templates_and_static", "reports"],
+      "depends_on": [
+        "templates_and_static",
+        "reports"
+      ],
       "status": "built",
       "description": "Display total monthly electricity consumption (kWh) across Home page month cards, Month Detail Meter Readings (Grid footer + Ledger summary, live-updating), and Reports page per-month consumption breakdown table under Total Consumption Trend"
     },
     {
       "name": "participant_monthly_consumption_report",
-      "depends_on": ["reports", "monthly_total_consumption_display"],
+      "depends_on": [
+        "reports",
+        "monthly_total_consumption_display"
+      ],
       "status": "built",
       "description": "Add Participant Consumption Trend report section on /reports/ with a multi-line per-participant monthly kWh chart and a Month × Participant kWh breakdown table (with Total and Average footer rows)"
     },
     {
       "name": "reports_page_consolidation",
-      "depends_on": ["reports", "monthly_total_consumption_display", "participant_monthly_consumption_report"],
+      "depends_on": [
+        "reports",
+        "monthly_total_consumption_display",
+        "participant_monthly_consumption_report"
+      ],
       "status": "built",
       "description": "Consolidate /reports/ to eliminate redundant charts/tables: add a 4-card period KPI strip (Total Billed, Total Electricity, Avg Rate + trend, Top Usage), retain Household Contributions (pie + summary) and Electricity Usage & Rate Trend (dual-axis line), and merge per-participant electricity into one card with a Lines/Stacked chart toggle and a single unified Monthly Electricity Breakdown table (Month × Participants + Total kWh + Cost/kWh, with Total/Share/Average footers)"
     },
     {
       "name": "pwa_support",
-      "depends_on": ["templates_and_static", "modern_web_guidance_updates"],
+      "depends_on": [
+        "templates_and_static",
+        "modern_web_guidance_updates"
+      ],
       "status": "built",
       "description": "Proper Progressive Web App support: standards-compliant web app manifest (/manifest.webmanifest), vector-rasterized 192/512 any & maskable PNG icons, version-keyed CSRF-safe service worker (/sw.js) with precaching/SWR/Network-First/cache-trimming/explicit update flow, dedicated /offline page, client lifecycle & install/update/offline UX (pwa.js), safe-area/standalone CSS polish, and BDD + Docker Playwright smoke tests"
     },
     {
       "name": "codebase_review_hardening_docs",
-      "depends_on": ["routes_and_forms", "settings_backup_restore", "pdf_service", "pwa_support"],
+      "depends_on": [
+        "routes_and_forms",
+        "settings_backup_restore",
+        "pdf_service",
+        "pwa_support"
+      ],
       "status": "built",
       "description": "Five review rounds over the whole codebase (round 5 found no defects). Fixed with regression tests in tests/bdd/test_review_hardening.py: one shared split definition (compute_base_map) so a component is always charged in full and non-members never affect the math; atomic adjustment saves; delete cascades + startup purge of orphan rows/stale references (SQLite reuses ids); app-managed schema upgrade (app/schema.py) at startup and restore; restore validates the upload and backup download is a snapshot; input hardening (finite/centavo amounts, ids, pages, name lengths); cross-month component checks; PDF escaping; confirm-dialog XSS; blank readings skipped; static URL versioning; test suite isolated from the real database (tests/conftest.py). Docs rewritten to match the code: README.md, handoff.md, tests/ui/README.md, AGENTS.md; tracked junk (.coverage, .DS_Store) untracked; unused FLASK_ENV dropped from compose.yaml"
+    },
+    {
+      "name": "tag_based_release_protected_main",
+      "depends_on": [
+        "ci_cd_docker"
+      ],
+      "status": "built",
+      "description": "main is protected (pull requests only, administrators included, no force pushes or deletion). The release workflow no longer commits a version bump to main: the version job computes the next version with scripts/next_version.sh (latest v* tag, patch + 1; a VERSION file higher than every tag starts a new line), tags the merged commit, and the image gets the version through the APP_VERSION build arg. VERSION in the repo is only the base for local runs"
     }
   ],
   "notes": "state.json reconstructed 2026-08-16 by ingesting the existing codebase (README v2.0.26, 296 passing tests, ~88% coverage); blueprint approved by user the same day and phase advanced to iterative_coding. Harness scaffolding (state.template.json + phases/*.md) created 2026-08-16 for progressive disclosure. Dev workflow: branch from develop, PR develop->main; verify runtime changes against the local Docker image (billsonline:local), not bare flask/uvicorn."

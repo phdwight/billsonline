@@ -42,49 +42,47 @@ jobs:
         run: |
           pytest --cov=app --cov-report=term-missing --cov-fail-under=80 tests/
 
-  # Bump VERSION and tag it BEFORE the image is built, so the published
-  # image, the git tag, and the UI footer all report the same version
-  # (the old post-build bump left every image one version behind).
-  bump:
+  # Decide the release version and tag the merged commit BEFORE the image is
+  # built, so the published image, the git tag, and the UI footer all report
+  # the same version. Nothing is committed to main: the version lives in the
+  # tag and is written into the image at build time (main is protected, and
+  # tag pushes are not subject to branch protection).
+  version:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # Two merges in quick succession must not compute the same version.
+    concurrency:
+      group: release-version
+      cancel-in-progress: false
     permissions:
       contents: write
     outputs:
-      version: ${{ steps.bump.outputs.version }}
-      sha: ${{ steps.bump.outputs.sha }}
+      version: ${{ steps.next.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-tags: true
 
-      - name: Bump patch version, commit, and tag
-        id: bump
+      - name: Compute next version and tag this commit
+        id: next
         run: |
-          VERSION=$(cat VERSION)
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-          PATCH=$((PATCH + 1))
-          NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}"
-          echo "Bumping version from $VERSION to $NEW_VERSION"
-          echo "$NEW_VERSION" > VERSION
+          NEW_VERSION="$(bash scripts/next_version.sh)"
+          echo "Releasing $NEW_VERSION"
 
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add VERSION
-          git commit -m "chore: bump version to $NEW_VERSION [skip ci]"
-          git tag -a "v$NEW_VERSION" -m "v$NEW_VERSION"
-          git push origin HEAD:main "v$NEW_VERSION"
+          git tag -a "v$NEW_VERSION" -m "v$NEW_VERSION" "$GITHUB_SHA"
+          git push origin "v$NEW_VERSION"
 
           echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build-and-push:
-    needs: [test, bump]
-    # bump is skipped for PRs and manual tag pushes; build in those cases too
-    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.bump.result == 'success' || needs.bump.result == 'skipped') }}
+    needs: [test, version]
+    # version is skipped for PRs and manual tag pushes; build in those cases too
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.version.result == 'success' || needs.version.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -94,11 +92,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          # On main pushes, build the bumped commit so VERSION matches the tag.
           # On PRs, pin to the head commit: the default refs/pull/N/merge ref
           # is deleted the instant auto-merge lands the PR, which made this
           # job fail with "couldn't find remote ref" on every auto-merged PR.
-          ref: ${{ needs.bump.outputs.sha || github.event.pull_request.head.sha || github.ref }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      # The version baked into the image: the one just tagged on main, or the
+      # tag itself for a manual v* tag push. Empty on PRs, where the image
+      # keeps the repository's VERSION file.
+      - name: Resolve image version
+        id: appver
+        env:
+          RELEASED: ${{ needs.version.outputs.version }}
+        run: |
+          if [ -n "$RELEASED" ]; then
+            echo "version=$RELEASED" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -126,7 +139,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=
             type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=${{ needs.bump.outputs.version }},enable=${{ needs.bump.outputs.version != '' }}
+            type=raw,value=${{ needs.version.outputs.version }},enable=${{ needs.version.outputs.version != '' }}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v7
@@ -136,5 +149,7 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.appver.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

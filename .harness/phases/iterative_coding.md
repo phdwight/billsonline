@@ -28,8 +28,12 @@ stop and tell the user instead of coding.
 
 ## Releasing (PR to main)
 
-- Ship via PR from `develop` to `main`; CI must pass before merge.
-- After the merge, CI pushes a version-bump commit to `main` only. ALWAYS
+- Ship via PR from `develop` to `main`; CI must pass before merge. `main`
+  is protected: nothing is pushed to it directly, by anyone.
+- CI releases by tagging the merged commit (`scripts/next_version.sh`); it
+  commits nothing to `main`. Do not edit `VERSION` unless starting a new
+  minor/major line.
+- After the merge, `main` is ahead of develop by the merge commit. ALWAYS
   sync develop immediately so histories stay clean:
   `git fetch origin && git checkout develop && git merge --ff-only origin/main && git push origin develop`
   This is a fast-forward when develop was fully merged; if `--ff-only`

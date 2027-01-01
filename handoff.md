@@ -63,7 +63,8 @@ app/
   models.py         7 models (see below)
   repositories.py   all database access; delete cascades live here
   forms.py          MonthForm (the only WTForm)
-  version.py        get_version() reads ./VERSION
+  version.py        get_version() reads ./VERSION (the released version in
+                    published images, the base version in the repository)
   routes/           one blueprint per area + _parsing.py helpers
   services/         bill_calculator, month_service, adjustment_service,
                     image_service, pdf_service
@@ -77,6 +78,7 @@ tests/
   smoke/            Playwright tests against the deployed Docker image
 migrations/         historical Alembic revisions (not run by the app)
 scripts/smoke.sh    build billsonline:local, run it, smoke it
+scripts/next_version.sh   version CI gives the next release
 asgi.py, main.py    ASGI entrypoints      wsgi.py   WSGI entrypoint (dev)
 Dockerfile, compose.yaml, VERSION, pytest.ini, requirements*.txt
 ```
@@ -334,8 +336,13 @@ There is no migration step to run. To change the schema:
 
 ### Release
 
-PR from `develop` to `main`. On merge, CI bumps the patch number in `VERSION`,
-tags `vX.Y.Z` and publishes the image; do not bump `VERSION` by hand. Then
+PR from `develop` to `main`; `main` is protected and accepts nothing else,
+administrators included. On merge, CI computes the next version with
+`scripts/next_version.sh` (latest `v*` tag, patch + 1), tags the merged commit
+and publishes the image with that version written into it through the
+`APP_VERSION` build argument. CI commits nothing to `main`. Leave the
+`VERSION` file alone unless you are starting a new minor or major line: a
+`VERSION` higher than every tag is released as is. Then
 fast-forward `develop` to `origin/main` (see `.harness/phases/iterative_coding.md`).
 
 ## 6. Known limitations

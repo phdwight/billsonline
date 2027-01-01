@@ -2,7 +2,7 @@
 
 [![Docker Build](https://github.com/phdwight/billsonline/actions/workflows/docker-build.yml/badge.svg)](https://github.com/phdwight/billsonline/actions/workflows/docker-build.yml)
 [![Test Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)](tests/)
-[![Tests](https://img.shields.io/badge/tests-392%20passing-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-399%20passing-brightgreen)](tests/)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
@@ -230,7 +230,7 @@ Open **Reports** to pick a From/To month range. The highlights row summarizes th
 
 ## Tests
 
-The project includes **392 tests** (~91% code coverage of `app/`): 373 backend tests (BDD-style with Gherkin feature files, plus plain pytest) and 19 Playwright browser tests. A separate smoke suite (12 cases) runs against the Docker image.
+The project includes **399 tests** (~91% code coverage of `app/`): 380 backend tests (BDD-style with Gherkin feature files, plus plain pytest) and 19 Playwright browser tests. A separate smoke suite (12 cases) runs against the Docker image.
 
 ### Run All Tests
 
@@ -364,7 +364,7 @@ billsonline/
 ├── app/
 │   ├── __init__.py          # Package exports (create_app, get_version)
 │   ├── factory.py           # Application factory, security headers, static URL versioning
-│   ├── version.py           # Reads VERSION
+│   ├── version.py           # Reads VERSION (CI writes the released version into the image)
 │   ├── config.py            # Configuration from environment variables
 │   ├── extensions.py        # Flask extensions (db, migrate, csrf)
 │   ├── schema.py            # Creates/upgrades the database schema at startup and after restore
@@ -392,11 +392,12 @@ billsonline/
 │   ├── templates/           # Jinja2 templates (and the service worker script)
 │   └── static/              # style.css, js/, icons/, bundled fonts, favicons
 ├── tests/
-│   ├── bdd/                 # Backend tests (373)
+│   ├── bdd/                 # Backend tests (380)
 │   ├── features/            # Gherkin feature files (16)
 │   ├── ui/                  # Playwright UI tests (19)
 │   └── smoke/               # Playwright smoke tests against the Docker image (5 tests, 12 cases)
 ├── scripts/smoke.sh         # Build, deploy locally and smoke-test the image
+├── scripts/next_version.sh  # Version CI gives the next release
 ├── migrations/              # Historical Alembic revisions (not run by the app)
 ├── docs/screenshots/        # Place for README screenshots
 ├── .harness/, CLAUDE.md, AGENTS.md  # Agent workflow (phased harness) and its state
@@ -408,7 +409,7 @@ billsonline/
 ├── requirements.txt         # Runtime dependencies
 ├── requirements-dev.txt     # Runtime + test dependencies
 ├── pytest.ini               # Test configuration and markers
-└── VERSION                  # App version number
+└── VERSION                  # Base version for local runs; releases take theirs from the git tag
 ```
 
 For a maintainer-level description of behavior and invariants, see [handoff.md](handoff.md).
@@ -465,14 +466,26 @@ docker rm billsonline    # Remove and recreate
 
 GitHub Actions ([docker-build.yml](.github/workflows/docker-build.yml)):
 - On PRs to `main`: runs all tests including the Playwright UI suite (minimum 80% coverage required) and builds the image without pushing
-- On merge to `main`: bumps the patch version, tags the commit (`vX.Y.Z`), then builds and pushes multi-arch images (`linux/amd64`, `linux/arm64`) to GitHub Container Registry (`ghcr.io/phdwight/billsonline`) — so the UI footer, git tag, and image version tag always match. Don't bump `VERSION` by hand.
+- On merge to `main`: works out the next version, tags the merged commit (`vX.Y.Z`), then builds and pushes multi-arch images (`linux/amd64`, `linux/arm64`) to GitHub Container Registry (`ghcr.io/phdwight/billsonline`) with that version written into the image — so the UI footer, git tag, and image version tag always match
 - Tags images with `latest`, the version, branch name, and git SHA
+
+### Versions
+
+CI never commits to `main`. The released version lives in the git tag and in the image:
+
+- Each merge to `main` releases the latest `v*` tag's version with the patch number increased by one ([scripts/next_version.sh](scripts/next_version.sh)).
+- To start a new minor or major line, raise the `VERSION` file in a PR (for example to `2.1.0`). When `VERSION` is higher than every tag, it is used as is.
+- Otherwise leave `VERSION` alone. In the repository it is only the base for local development, so a local run can show an older number than the published image.
+
+### Branch protection
+
+`main` is protected: changes reach it only through a pull request, for administrators too, and force pushes and branch deletion are blocked. Release tags are not affected, which is why the release workflow tags instead of committing.
 
 ## Contributing
 
 1. Branch from `develop`, make your changes, and keep the test suite green (`pytest --ignore=tests/ui --ignore=tests/smoke` for a quick pass)
 2. For anything touching runtime behavior, verify against the Docker image with `bash scripts/smoke.sh` — it matches how production runs
-3. Open a PR from `develop` to `main`; CI must pass before merge
+3. Open a PR from `develop` to `main`; CI must pass before merge. `main` accepts changes only through pull requests.
 
 ## License
 
