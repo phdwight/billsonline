@@ -2,8 +2,19 @@ from __future__ import annotations
 
 from flask_wtf import FlaskForm
 from wtforms import IntegerField, DecimalField, SubmitField, SelectField
-from wtforms.validators import NumberRange, InputRequired, ValidationError
+from wtforms.validators import NumberRange, InputRequired, StopValidation, ValidationError
 from .repositories import MonthlyBillRepository
+
+
+# Upper bound mainly rejects 'Infinity', which DecimalField would accept.
+MAX_AMOUNT = 10**12
+
+
+def _finite(_form, field):
+    """Reject NaN/sNaN/Infinity, which Decimal parses happily."""
+    if field.data is not None and not field.data.is_finite():
+        # StopValidation: NumberRange would crash converting sNaN to float.
+        raise StopValidation("Enter a number.")
 
 
 class MonthForm(FlaskForm):
@@ -29,7 +40,7 @@ class MonthForm(FlaskForm):
         repo = MonthlyBillRepository()
         if repo.find_by_year_month(int(year), int(month)):
             raise ValidationError(f"A month for {year}-{int(month):02d} already exists.")
-    electricity_amount = DecimalField("Electricity", validators=[InputRequired(), NumberRange(min=0)])
-    water_amount = DecimalField("Water", validators=[InputRequired(), NumberRange(min=0)])
-    internet_amount = DecimalField("Internet", validators=[InputRequired(), NumberRange(min=0)])
+    electricity_amount = DecimalField("Electricity", validators=[InputRequired(), _finite, NumberRange(min=0, max=MAX_AMOUNT)])
+    water_amount = DecimalField("Water", validators=[InputRequired(), _finite, NumberRange(min=0, max=MAX_AMOUNT)])
+    internet_amount = DecimalField("Internet", validators=[InputRequired(), _finite, NumberRange(min=0, max=MAX_AMOUNT)])
     submit = SubmitField("Save")

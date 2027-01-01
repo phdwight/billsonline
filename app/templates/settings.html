@@ -29,7 +29,7 @@
         <tr>
           <td class="cell-name">{{ p.name }}</td>
           <td class="num">
-            <form method="post" action="{{ url_for('participants.delete', pid=p.id) }}" style="display:inline" onsubmit="return confirm('Delete {{ p.name }}? This will also remove them from all months.')">
+            <form method="post" action="{{ url_for('participants.delete', pid=p.id) }}" style="display:inline" data-confirm="Delete {{ p.name }}? This will also remove them from all months." onsubmit="return confirm(this.dataset.confirm)">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="next" value="{{ url_for('settings.index') }}">
               <button class="btn btn-ghost" type="submit">Delete <span class="visually-hidden">{{ p.name }}</span></button>
@@ -81,15 +81,6 @@
       <svg class="icon icon-lg icon-accent" aria-hidden="true"><use href="#icon-save"/></svg>
       <h2>Database</h2>
     </div>
-    {% with messages = get_flashed_messages(with_categories=true) %}
-    {% if messages %}
-    <div class="upload-status">
-      {% for category, message in messages %}
-        <div class="status-{{ category }}">{{ message }}</div>
-      {% endfor %}
-    </div>
-    {% endif %}
-    {% endwith %}
     <div class="db-actions-grid">
       <div class="db-section">
         <h3>Backup</h3>

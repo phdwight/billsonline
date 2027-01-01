@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app import create_app
+from app import create_app, get_version
 from app.config import Config
 from app.extensions import db
 from app.version import get_version
@@ -216,7 +216,7 @@ def test_base_html_includes_pwa_metadata_and_safe_pwa_js(pwa_client):
     assert '<meta name="apple-mobile-web-app-capable" content="yes">' in html
     assert '<link rel="manifest" href="/manifest.webmanifest">' in html
     assert 'sizes="180x180"' in html
-    assert 'src="/static/js/pwa.js" defer' in html
+    assert f'src="/static/js/pwa.js?v={get_version()}" defer' in html
     assert 'id="pwa-offline-banner"' in html
     assert 'id="pwa-reconnect-banner"' in html
     assert 'id="pwa-update-banner"' in html

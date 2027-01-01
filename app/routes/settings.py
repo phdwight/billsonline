@@ -1,6 +1,7 @@
 """Settings routes - single responsibility: application settings and database management."""
 from __future__ import annotations
 
+import io
 import os
 import shutil
 import sqlite3
@@ -21,18 +22,39 @@ def index():
     return render_template("settings.html", participants=participants)
 
 
+def _sqlite_path() -> str | None:
+    """Filesystem path of the live SQLite database, or None if there is none.
+
+    Asks the engine rather than parsing the URI: Flask-SQLAlchemy resolves
+    relative SQLite paths against the instance folder.
+    """
+    url = db.engine.url
+    if not url.drivername.startswith("sqlite") or not url.database or url.database == ":memory:":
+        return None
+    return url.database
+
+
 @bp.get("/database")
 def database_download():
-    """GET /settings/database - Download the database file."""
-    db_uri = current_app.config.get("SQLALCHEMY_DATABASE_URI", "")
-    if db_uri.startswith("sqlite:///"):
-        db_path = db_uri.replace("sqlite:///", "")
-        if os.path.exists(db_path):
-            return send_file(
-                db_path,
-                as_attachment=True,
-                download_name=f"billsonline_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
-            )
+    """GET /settings/database - Download a consistent copy of the database."""
+    db_path = _sqlite_path()
+    if db_path and os.path.exists(db_path):
+        # sqlite's backup API gives a consistent snapshot even if a write is
+        # in progress, which sending the raw file would not.
+        src = sqlite3.connect(db_path)
+        dst = sqlite3.connect(":memory:")
+        try:
+            src.backup(dst)
+            payload = dst.serialize()
+        finally:
+            src.close()
+            dst.close()
+        return send_file(
+            io.BytesIO(payload),
+            mimetype="application/vnd.sqlite3",
+            as_attachment=True,
+            download_name=f"billsonline_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db",
+        )
     flash("Database file not found or not using SQLite", "error")
     return redirect(url_for("settings.index"))
 
@@ -53,49 +75,76 @@ def database_upload():
         flash("Invalid file type. Please upload a .db file", "error")
         return redirect(url_for("settings.index"))
 
-    db_uri = current_app.config.get("SQLALCHEMY_DATABASE_URI", "")
-    if not db_uri.startswith("sqlite:///"):
+    db_path = _sqlite_path()
+    if not db_path:
         flash("Database replacement only supported for SQLite", "error")
         return redirect(url_for("settings.index"))
 
-    db_path = db_uri.replace("sqlite:///", "")
+    # Stage the upload next to the live file and check it before touching
+    # anything: a wrong or corrupt file must never replace a working database.
+    staged_path = f"{db_path}.upload_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
+    try:
+        file.save(staged_path)
+        problem = _validate_backup(staged_path)
+    except Exception as exc:  # pylint: disable=broad-except
+        problem = f"could not read the upload ({exc})"
+    if problem:
+        if os.path.exists(staged_path):
+            os.remove(staged_path)
+        flash(f"Database not replaced: {problem}.", "error")
+        return redirect(url_for("settings.index"))
 
     if os.path.exists(db_path):
-        backup_path = f"{db_path}.backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        backup_path = f"{db_path}.backup_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
         shutil.copy2(db_path, backup_path)
 
     db.session.remove()
     db.engine.dispose()
 
     try:
-        file.save(db_path)
+        os.replace(staged_path, db_path)
+    except OSError as exc:
+        if os.path.exists(staged_path):
+            os.remove(staged_path)
+        flash(f"Error replacing database: {exc}", "error")
+        return redirect(url_for("settings.index"))
 
-        # Upgrade the restored file to the current schema. A backup can
-        # predate tables added since it was taken (create_all only runs at
-        # app startup, so without this every query against a newer table
-        # 500s until the next restart). create_all adds missing tables;
-        # known column additions are patched by hand (SQLite can't add
-        # columns via create_all).
-        try:
-            db.create_all()
-            from ..repositories import migrate_component_images_to_photos
-            migrate_component_images_to_photos()
-
-            conn = sqlite3.connect(db_path)
-            cursor = conn.cursor()
-            # component_adjustments.notes was added after early backups
-            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='component_adjustments'")
-            if cursor.fetchone():
-                cursor.execute("PRAGMA table_info(component_adjustments)")
-                columns = [row[1] for row in cursor.fetchall()]
-                if 'notes' not in columns:
-                    cursor.execute("ALTER TABLE component_adjustments ADD COLUMN notes VARCHAR(255)")
-                    conn.commit()
-            conn.close()
-            flash("Database replaced and schema updated successfully!", "success")
-        except Exception as sql_err:
-            flash(f"Database replaced but schema update failed: {str(sql_err)}. Some features may not work.", "warning")
-    except Exception as e:
-        flash(f"Error replacing database: {str(e)}", "error")
+    # Upgrade the restored file to the current schema. A backup can predate
+    # tables or columns added since it was taken; without this every query
+    # against them would fail until the next restart.
+    try:
+        from ..schema import ensure_schema
+        ensure_schema()
+        flash("Database replaced and schema updated successfully!", "success")
+    except Exception as exc:  # pylint: disable=broad-except
+        db.session.rollback()
+        current_app.logger.exception("Schema update after restore failed")
+        flash(f"Database replaced but schema update failed: {exc}. Some features may not work.", "warning")
 
     return redirect(url_for("settings.index"))
+
+
+# Tables every Bills Online database has had since its first version.
+_REQUIRED_TABLES = {"participants", "monthly_bills", "meter_readings"}
+
+
+def _validate_backup(path: str) -> str | None:
+    """Return why `path` is not a usable Bills Online backup, or None if it is."""
+    with open(path, "rb") as fh:
+        if fh.read(16) != b"SQLite format 3\x00":
+            return "the file is not a SQLite database"
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            result = conn.execute("PRAGMA quick_check").fetchone()
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError as exc:
+        return f"the file is not a readable SQLite database ({exc})"
+    if not result or result[0] != "ok":
+        return "the database file is corrupt"
+    missing = _REQUIRED_TABLES - tables
+    if missing:
+        return "it is not a Bills Online database (missing " + ", ".join(sorted(missing)) + ")"
+    return None

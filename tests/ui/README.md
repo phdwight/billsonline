@@ -15,13 +15,15 @@ tests/ui/
 │   ├── ui_months.feature
 │   ├── ui_navigation.feature
 │   ├── ui_meter_readings.feature
-│   └── ui_components.feature
+│   ├── ui_components.feature
+│   └── ui_settings.feature
 ├── steps/                # Step definitions
 │   ├── test_participants_steps.py
 │   ├── test_months_steps.py
 │   ├── test_navigation_steps.py
 │   ├── test_meter_readings_steps.py
-│   └── test_components_steps.py
+│   ├── test_components_steps.py
+│   └── test_settings_steps.py
 └── README.md
 ```
 
@@ -30,7 +32,7 @@ tests/ui/
 ### 1. Install Dependencies
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 ```
 
 ### 2. Install Playwright Browsers
@@ -161,11 +163,21 @@ def on_mobile(mobile_home_page: HomePage):
 
 ## CI/CD Integration
 
-For CI environments, ensure browsers are installed:
+CI ([docker-build.yml](../../.github/workflows/docker-build.yml)) installs the
+test dependencies and a browser, then runs the whole suite (backend and UI)
+with coverage:
 
 ```yaml
-- name: Install Playwright
+- name: Install dependencies
   run: |
-    pip install playwright
-    playwright install chromium --with-deps
+    python -m pip install --upgrade pip
+    pip install -r requirements-dev.txt
+
+- name: Install Playwright browsers
+  run: |
+    playwright install --with-deps chromium
+
+- name: Run tests with coverage
+  run: |
+    pytest --cov=app --cov-report=term-missing --cov-fail-under=80 tests/
 ```

@@ -102,7 +102,11 @@ def set_participant_count(adj_context, count):
 
 @given(parsers.parse('participant {pid:d} has usage {usage:d} out of total {total:d}'))
 def set_participant_usage(adj_context, pid, usage, total):
+    # The total is derived from the members' own usage, so give the rest of
+    # the total to a second member instead of passing it in separately.
     adj_context['usage_by_pid'][pid] = float(usage)
+    adj_context['usage_by_pid'][pid + 1] = float(total - usage)
+    adj_context['participant_ids'] = [pid, pid + 1]
     adj_context['total_usage'] = float(total)
 
 

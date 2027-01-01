@@ -79,8 +79,10 @@
       var prev = byKey['prev-' + pid];
       var curr = byKey['curr-' + pid];
       // Meters register tenths of a kWh — divide the raw difference by 10
-      // (mirrors MeterReading.usage() on the backend)
-      return Math.max(0, ((parseFloat(curr && curr.value) || 0) - (parseFloat(prev && prev.value) || 0)) / 10);
+      // (mirrors MeterReading.usage() on the backend),
+      // and counts nothing until a previous reading exists.
+      if (!prev || prev.value === '' || !curr || curr.value === '') return 0;
+      return Math.max(0, ((parseFloat(curr.value) || 0) - (parseFloat(prev.value) || 0)) / 10);
     }
 
     function recompute() {

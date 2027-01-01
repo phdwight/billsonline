@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Optional
 
 from .extensions import db
@@ -36,6 +37,12 @@ class ParticipantRepository:
         if p is None:
             from flask import abort
             abort(404)
+        # SQLite does not enforce the foreign keys and reuses the highest
+        # rowid, so anything left pointing at this id would be inherited by
+        # the next participant created. Remove every reference explicitly.
+        MonthParticipant.query.filter_by(participant_id=participant_id).delete()
+        ComponentAdjustment.query.filter_by(participant_id=participant_id).delete()
+        _scrub_participant_references(participant_id)
         db.session.delete(p)
         db.session.commit()
 
@@ -119,6 +126,11 @@ class MonthlyBillRepository:
         if bill is None:
             from flask import abort
             abort(404)
+        # Components, readings and photos cascade through relationships;
+        # membership and adjustment rows have none, so delete them here
+        # (see ParticipantRepository.delete for why leftovers are harmful).
+        MonthParticipant.query.filter_by(month_id=bill_id).delete()
+        ComponentAdjustment.query.filter_by(month_id=bill_id).delete()
         db.session.delete(bill)
         db.session.commit()
 
@@ -163,11 +175,32 @@ class MonthParticipantRepository:
         return mp
 
     def remove(self, month_id: int, participant_id: int) -> None:
+        """Unlink a participant from a month, with their rules for that month.
+
+        Their meter reading is kept (re-linking restores it); non-member
+        readings are ignored by every calculation.
+        """
         MonthParticipant.query.filter_by(month_id=month_id, participant_id=participant_id).delete()
+        ComponentAdjustment.query.filter_by(month_id=month_id, participant_id=participant_id).delete()
+        _scrub_participant_references(participant_id, month_id=month_id)
         db.session.commit()
 
     def list_for_month(self, month_id: int) -> list[MonthParticipant]:
         return MonthParticipant.query.filter_by(month_id=month_id).all()
+
+    def months_where_sole_member(self, participant_id: int) -> list[MonthlyBill]:
+        """Months whose only member is this participant, oldest first."""
+        month_ids = [
+            m.month_id for m in MonthParticipant.query.filter_by(participant_id=participant_id)
+            if MonthParticipant.query.filter_by(month_id=m.month_id).count() == 1
+        ]
+        if not month_ids:
+            return []
+        return (
+            MonthlyBill.query.filter(MonthlyBill.id.in_(month_ids))
+            .order_by(MonthlyBill.year, MonthlyBill.month)
+            .all()
+        )
 
 
 class BillComponentRepository:
@@ -232,6 +265,9 @@ class BillComponentRepository:
         if comp is None:
             from flask import abort
             abort(404)
+        # Adjustments and photos reference the component by bare id.
+        ComponentAdjustment.query.filter_by(component_id=component_id).delete()
+        Photo.query.filter_by(kind=Photo.KIND_COMPONENT, ref_id=component_id).delete()
         db.session.delete(comp)
         db.session.commit()
 
@@ -358,6 +394,121 @@ class PhotoRepository:
         )
 
 
+def _scrub_participant_references(participant_id: int, month_id: int | None = None) -> None:
+    """Drop a participant from redistribution targets and custom shares.
+
+    Covers every month, or only `month_id` when given. A rule left with no
+    targets is cleared. Does not commit.
+    """
+    keys = (participant_id, str(participant_id))
+
+    adj_query = ComponentAdjustment.query
+    comp_query = BillComponent.query
+    if month_id is not None:
+        adj_query = adj_query.filter_by(month_id=month_id)
+        comp_query = comp_query.filter_by(month_id=month_id)
+
+    for adj in adj_query.all():
+        rule = adj.redis_rule
+        if not isinstance(rule, dict):
+            continue
+        targets = rule.get("targets") or {}
+        if not any(k in targets for k in keys):
+            continue
+        kept = {k: v for k, v in targets.items() if k not in keys}
+        if kept:
+            adj.redis_rule = {**rule, "targets": kept}
+        else:
+            adj.redis_rule = None
+            adj.zero = False
+
+    if month_id is not None:
+        # Custom shares survive an unlink so that re-linking restores them;
+        # the calculator only reads members' entries.
+        return
+    for comp in comp_query.all():
+        dist = comp.distribution
+        if isinstance(dist, dict) and any(k in dist for k in keys):
+            comp.distribution = {k: v for k, v in dist.items() if k not in keys} or None
+
+
+def _scrub_unknown_participant_references() -> int:
+    """Drop ids of people who no longer exist from rule targets and custom
+    shares. Returns how many rows were changed. Does not commit."""
+    known = {str(pid) for (pid,) in db.session.query(Participant.id).all()}
+    changed = 0
+    for adj in ComponentAdjustment.query.filter(ComponentAdjustment.redis_rule.isnot(None)).all():
+        rule = adj.redis_rule
+        targets = rule.get("targets") if isinstance(rule, dict) else None
+        if not isinstance(targets, dict) or all(str(k) in known for k in targets):
+            continue
+        kept = {k: v for k, v in targets.items() if str(k) in known}
+        if kept:
+            adj.redis_rule = {**rule, "targets": kept}
+        else:
+            adj.redis_rule = None
+            adj.zero = False
+        changed += 1
+    for comp in BillComponent.query.filter(BillComponent.distribution.isnot(None)).all():
+        dist = comp.distribution
+        if not isinstance(dist, dict) or all(str(k) in known for k in dist):
+            continue
+        comp.distribution = {k: v for k, v in dist.items() if str(k) in known} or None
+        changed += 1
+    return changed
+
+
+def purge_orphan_rows() -> int:
+    """Delete rows whose month, participant or component no longer exists.
+
+    Older versions left these behind on delete. Because SQLite reuses ids,
+    an orphan can silently attach itself to a newly created month, person
+    or component. Also drops ids of deleted people from redistribution
+    targets and custom shares. Runs at startup and after a restore. Returns
+    the number of rows removed or cleaned.
+    """
+    months = db.session.query(MonthlyBill.id)
+    people = db.session.query(Participant.id)
+    comps = db.session.query(BillComponent.id)
+    removed = 0
+    removed += MonthParticipant.query.filter(
+        MonthParticipant.month_id.not_in(months) | MonthParticipant.participant_id.not_in(people)
+    ).delete(synchronize_session=False)
+    removed += MeterReading.query.filter(
+        MeterReading.month_id.not_in(months) | MeterReading.participant_id.not_in(people)
+    ).delete(synchronize_session=False)
+    removed += BillComponent.query.filter(
+        BillComponent.month_id.not_in(months)
+    ).delete(synchronize_session=False)
+    removed += ComponentAdjustment.query.filter(
+        ComponentAdjustment.month_id.not_in(months)
+        | ComponentAdjustment.participant_id.not_in(people)
+        | ComponentAdjustment.component_id.not_in(comps)
+    ).delete(synchronize_session=False)
+    removed += Photo.query.filter(
+        Photo.month_id.not_in(months)
+        | ((Photo.kind == Photo.KIND_COMPONENT) & Photo.ref_id.not_in(comps))
+    ).delete(synchronize_session=False)
+    # Rules of people who are no longer members of a month that tracks
+    # membership (older versions kept them when a participant was unlinked).
+    tracked_months = db.session.query(MonthParticipant.month_id).distinct()
+    stale = [
+        adj.id for adj in ComponentAdjustment.query.filter(
+            ComponentAdjustment.month_id.in_(tracked_months)
+        ).all()
+        if MonthParticipant.query.filter_by(
+            month_id=adj.month_id, participant_id=adj.participant_id
+        ).first() is None
+    ]
+    if stale:
+        removed += ComponentAdjustment.query.filter(
+            ComponentAdjustment.id.in_(stale)
+        ).delete(synchronize_session=False)
+    removed += _scrub_unknown_participant_references()
+    db.session.commit()
+    return removed
+
+
 def migrate_component_images_to_photos() -> None:
     """One-time copy of the legacy component_images table into photos.
 
@@ -390,5 +541,6 @@ def migrate_component_images_to_photos() -> None:
         db.session.commit()
         db.session.execute(text("DROP TABLE component_images"))
         db.session.commit()
-    except Exception:
+    except Exception:  # pylint: disable=broad-except
         db.session.rollback()
+        logging.getLogger(__name__).exception("Legacy component_images migration failed")

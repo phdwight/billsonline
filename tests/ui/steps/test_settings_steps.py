@@ -27,18 +27,16 @@ scenarios(str(Path(__file__).parent.parent / "features" / "ui_settings.feature")
 
 @pytest.fixture
 def temp_db_file(test_server):
-    """Create a valid SQLite database file for testing restore."""
-    # Copy the actual test database to use as restore file
-    import sqlite3
+    """Download a real backup from the running app to use as the restore file.
+
+    Restore validates the upload, so an arbitrary SQLite file is rejected.
+    """
+    import urllib.request
     fd, path = tempfile.mkstemp(suffix='.db')
     os.close(fd)
-    
-    # Create a valid SQLite database
-    conn = sqlite3.connect(path)
-    conn.execute("CREATE TABLE IF NOT EXISTS test (id INTEGER PRIMARY KEY)")
-    conn.commit()
-    conn.close()
-    
+    with urllib.request.urlopen(f"{test_server.base_url}/settings/database") as resp, open(path, "wb") as out:
+        out.write(resp.read())
+
     yield path
     # Cleanup
     if os.path.exists(path):
@@ -98,10 +96,9 @@ def see_button(home_page: HomePage, button: str):
 def see_status_message(home_page: HomePage):
     """Verify a status message is displayed (success or error)."""
     # After restore, we should see either success or error message
-    status_msg = home_page.page.locator(".status-success, .status-error")
+    status_msg = home_page.page.locator(".flashes li.success, .flashes li.error").first
     expect(status_msg).to_be_visible()
     
     # Verify it contains expected text
     text = status_msg.text_content()
-    assert "success" in text.lower() or "error" in text.lower(), \
-        f"Expected success or error message, got: {text}"
+    assert "successfully" in text.lower(), f"Expected a successful restore, got: {text}"

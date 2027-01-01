@@ -5,6 +5,8 @@ and processing separate from routes and data access.
 """
 from __future__ import annotations
 
+import math
+from types import SimpleNamespace
 from typing import Dict, List, Any, Optional, Tuple
 
 from ..models import BillComponent
@@ -16,6 +18,7 @@ from ..repositories import (
     ComponentAdjustmentRepository,
     MonthParticipantRepository,
 )
+from .bill_calculator import compute_base_map
 
 
 class AdjustmentService:
@@ -89,7 +92,7 @@ class AdjustmentService:
         pid: int,
         pids: List[int],
         usage_by_pid: Dict[int, float],
-        total_usage: float,
+        total_usage: float | None = None,
     ) -> float:
         """Compute the base contribution amount for a participant on a component.
 
@@ -98,16 +101,14 @@ class AdjustmentService:
             pid: The participant ID
             pids: List of all member participant IDs
             usage_by_pid: Dict mapping participant ID to usage
-            total_usage: Total usage across all participants
+            total_usage: Unused; kept for backward compatibility. The total
+                is derived from the members' own usage.
 
         Returns:
-            The base contribution amount
+            The base contribution amount, for any split method
         """
-        if comp.split_method == 'equal':
-            return (comp.amount / len(pids)) if pids else 0.0
-
-        u = usage_by_pid.get(pid, 0.0)
-        return (comp.amount * (u / total_usage)) if total_usage > 0 else 0.0
+        members = [SimpleNamespace(id=member_id) for member_id in pids]
+        return compute_base_map(comp, members, usage_by_pid).get(pid, 0.0)
 
     def process_adjustments(
         self,
@@ -139,17 +140,16 @@ class AdjustmentService:
         components = self.component_repo.list_for_month(bill.id)
         readings = self.reading_repo.list_for_month(bill.id)
         usage_by_pid = {r.participant_id: r.usage() for r in readings}
-        total_usage = sum(usage_by_pid.values())
+        names = {p.id: p.name for p in participants}
 
-        saved_rules = 0
+        # Parse and validate everything first; nothing is written unless every
+        # rule is valid, so a rejected form never wipes previously saved rules.
+        pending = []
         errors = []
 
         for comp in components:
             for pid in pids:
-                zero = False
                 rule = None
-
-                # Parse mode and targets from form
                 mode = form_data.get(f"mode_comp_{comp.id}_{pid}")
                 targets = {}
 
@@ -161,33 +161,33 @@ class AdjustmentService:
                         val = float(raw)
                     except ValueError:
                         continue
-                    if val > 0:
+                    if math.isfinite(val) and val > 0:
                         targets[tpid] = val
 
                 if targets and mode in ("percent", "amount"):
                     rule = {"mode": mode, "targets": targets}
 
-                # Get notes from form
-                notes = form_data.get(f"notes_comp_{comp.id}_{pid}", "").strip() or None
+                notes = (form_data.get(f"notes_comp_{comp.id}_{pid}", "") or "").strip()[:255] or None
 
-                # Validate rule
                 if rule:
-                    name = next((p.name for p in participants if p.id == pid), str(pid))
-                    base_amount = self.compute_base_amount(comp, pid, pids, usage_by_pid, total_usage)
-                    ok, err = self.validate_redistribution_rule(comp, pid, rule, name, base_amount)
+                    base_amount = self.compute_base_amount(comp, pid, pids, usage_by_pid)
+                    ok, err = self.validate_redistribution_rule(
+                        comp, pid, rule, names.get(pid, str(pid)), base_amount
+                    )
                     if not ok:
                         errors.append(err)
-                        rule = None
+                        continue
 
-                if rule:
-                    zero = True
-
-                self.comp_adjust_repo.upsert(bill.id, comp.id, pid, zero=zero, redis_rule=rule, notes=notes)
-                if rule:
-                    saved_rules += 1
+                pending.append((comp.id, pid, rule, notes))
 
         if errors:
-            return False, errors[0], saved_rules
+            return False, errors[0], 0
+
+        saved_rules = 0
+        for comp_id, pid, rule, notes in pending:
+            self.comp_adjust_repo.upsert(bill.id, comp_id, pid, zero=bool(rule), redis_rule=rule, notes=notes)
+            if rule:
+                saved_rules += 1
 
         if saved_rules:
             return True, f"Component adjustments saved ({saved_rules} redistribution rule(s) updated)", saved_rules

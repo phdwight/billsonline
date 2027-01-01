@@ -19,6 +19,8 @@ from ..repositories import (
 from ..forms import MonthForm
 from ..services.bill_calculator import VALID_SPLIT_METHODS, DISTRIBUTION_SPLIT_METHODS
 from ..services.month_service import MonthService
+from ._parsing import parse_amount, parse_id, parse_money, parse_page, parse_position
+from .components import MAX_COMPONENT_NAME
 
 bp = Blueprint("months", __name__, url_prefix="/months")
 
@@ -79,9 +81,8 @@ def _parse_component_distribution(index: int, participants, form_data) -> Dict[i
         raw = form_data.get(f"comp_dist_{index}_{p.id}")
         if raw is None or raw == "":
             continue
-        try:
-            val = float(raw)
-        except ValueError:
+        val = parse_money(raw)
+        if val is None:
             continue
         dist[p.id] = val
     return dist
@@ -94,9 +95,8 @@ def _parse_legacy_distribution(prefix: str, participants, form_data) -> Dict[int
         raw = form_data.get(f"legacy_{prefix}_dist_{p.id}")
         if raw is None or raw == "":
             continue
-        try:
-            val = float(raw)
-        except ValueError:
+        val = parse_money(raw)
+        if val is None:
             continue
         dist[p.id] = val
     return dist
@@ -113,7 +113,12 @@ def create():
     form = MonthForm()
     form.check_duplicates = True
     if not form.validate_on_submit():
-        flash("Please correct the errors in the form", "error")
+        details = "; ".join(
+            f"{form[field].label.text}: {msg}"
+            for field, msgs in form.errors.items() if field in form
+            for msg in msgs
+        )
+        flash("Please correct the errors in the form" + (f" ({details})" if details else ""), "error")
         return redirect(url_for("home.index"))
 
     year = int(form.year.data)
@@ -123,9 +128,9 @@ def create():
     try:
         bill = bill_repo.create(
             year, month,
-            float(form.electricity_amount.data),
-            float(form.water_amount.data),
-            float(form.internet_amount.data)
+            round(float(form.electricity_amount.data), 2),
+            round(float(form.water_amount.data), 2),
+            round(float(form.internet_amount.data), 2)
         )
     except IntegrityError:
         db.session.rollback()
@@ -133,10 +138,11 @@ def create():
         return redirect(url_for("home.index"))
 
     # Get selected participants from form
-    selected_participant_ids = request.form.getlist('selected_participants')
-    if selected_participant_ids:
-        # Convert to integers
-        selected_participant_ids = [int(pid) for pid in selected_participant_ids if pid]
+    known_ids = {p.id for p in participants}
+    selected_participant_ids = [
+        pid for pid in map(parse_id, request.form.getlist('selected_participants'))
+        if pid in known_ids
+    ]
 
     # Default: if no selection was made, include all participants (backward compatibility)
     if not selected_participant_ids:
@@ -159,16 +165,18 @@ def create():
         n = (name or '').strip()
         if not n:
             continue
-        try:
-            amt = float((amounts[i] if i < len(amounts) else '0') or '0')
-        except (ValueError, TypeError):
-            amt = 0.0
+        if len(n) > MAX_COMPONENT_NAME:
+            flash(f"Skipped component '{n[:20]}…': name is too long (max {MAX_COMPONENT_NAME} characters).", "error")
+            continue
+        amt = parse_money((amounts[i] if i < len(amounts) else '0') or '0')
+        if amt is None:
+            flash(f"Skipped component '{n}': amount must be a non-negative number.", "error")
+            continue
         sp = (splits[i] if i < len(splits) else 'equal') or 'equal'
         if sp not in VALID_SPLIT_METHODS:
             sp = 'equal'
-        try:
-            pos = int((positions[i] if i < len(positions) else i) or i)
-        except (ValueError, TypeError):
+        pos = parse_position(positions[i] if i < len(positions) else None, default=i)
+        if pos is None:
             pos = i
         distribution = None
         if sp in DISTRIBUTION_SPLIT_METHODS:
@@ -200,17 +208,17 @@ def create():
             inet_dist = _parse_legacy_distribution("internet", participants, request.form)
 
         legacy_defs = [
-            ("Electricity", float(form.electricity_amount.data or 0),
+            ("Electricity", round(float(form.electricity_amount.data or 0), 2),
              legacy_elec_split, 0, elec_dist),
-            ("Water", float(form.water_amount.data or 0),
+            ("Water", round(float(form.water_amount.data or 0), 2),
              legacy_water_split, 1, water_dist),
-            ("Internet", float(form.internet_amount.data or 0),
+            ("Internet", round(float(form.internet_amount.data or 0), 2),
              legacy_inet_split, 2, inet_dist),
         ]
         for (nm, amt, sp, pos, dist) in legacy_defs:
             if amt and amt > 0:
                 try:
-                    split = sp if sp in ("usage", "equal", "percentage", "amount") else "equal"
+                    split = sp if sp in VALID_SPLIT_METHODS else "equal"
                     component_repo.add(
                         bill.id,
                         name=nm,
@@ -255,9 +263,13 @@ def edit(bill_id: int):
     form = MonthForm()
     form.year.data = bill.year
     form.month.data = bill.month
-    form.electricity_amount.data = bill.electricity_amount
-    form.water_amount.data = bill.water_amount
-    form.internet_amount.data = bill.internet_amount
+    # Saving this form writes the three amounts onto the same-named
+    # components, so prefill from those components when they exist: the
+    # legacy columns go stale as soon as a component is edited directly.
+    by_name = {c.name: c.amount for c in _get_component_repo().list_for_month(bill.id)}
+    form.electricity_amount.data = by_name.get("Electricity", bill.electricity_amount)
+    form.water_amount.data = by_name.get("Water", bill.water_amount)
+    form.internet_amount.data = by_name.get("Internet", bill.internet_amount)
     return render_template("edit_month.html", bill=bill, form=form)
 
 
@@ -278,9 +290,9 @@ def update(bill_id: int):
         flash("Please correct the errors in the form", "error")
         return redirect(url_for("months.edit", bill_id=bill_id))
 
-    electricity_amount = float(form.electricity_amount.data)
-    water_amount = float(form.water_amount.data)
-    internet_amount = float(form.internet_amount.data)
+    electricity_amount = round(float(form.electricity_amount.data), 2)
+    water_amount = round(float(form.water_amount.data), 2)
+    internet_amount = round(float(form.internet_amount.data), 2)
 
     # Update the MonthlyBill amounts
     bill_repo.update_amounts(
@@ -337,7 +349,7 @@ def unarchive(bill_id: int):
 def archived():
     """GET /months/archived - List archived months."""
     bill_repo = _get_bill_repo()
-    page = int(request.args.get("page", 1) or 1)
+    page = parse_page(request.args)
     per_page = 10
     pagination = bill_repo.list_paginated(page=page, per_page=per_page, archived=True)
     return render_template("archived.html", pagination=pagination, months=pagination.items)
@@ -389,13 +401,33 @@ def readings_update(bill_id: int):
         flash("This month is archived. Unarchive to make changes.", "error")
         return redirect(url_for("months.show", bill_id=bill.id))
 
+    # Only people linked to the month have readings (a month that predates
+    # membership tracking accepts everyone).
+    allowed = {m.participant_id for m in _get_month_part_repo().list_for_month(bill.id)}
+    if not allowed:
+        allowed = {p.id for p in _get_participants_repo().list_all()}
+
+    parsed = []
     for key, value in request.form.items():
-        if key.startswith("current_"):
-            pid = int(key.split("_", 1)[1])
-            current_val = float(value or 0)
-            prev_val_raw = request.form.get(f"previous_{pid}")
-            prev_val = float(prev_val_raw) if prev_val_raw not in (None, "") else None
-            reading_repo.upsert(bill.id, pid, current_val, prev_val)
+        if not key.startswith("current_"):
+            continue
+        pid = parse_id(key.split("_", 1)[1])
+        if pid is None or pid not in allowed:
+            continue
+        if value == "":
+            # Not read yet: leave this person untouched rather than store 0,
+            # which would become next month's "previous" reading.
+            continue
+        current_val = parse_amount(value)
+        prev_raw = request.form.get(f"previous_{pid}")
+        prev_val = parse_amount(prev_raw) if prev_raw not in (None, "") else None
+        if current_val is None or (prev_raw not in (None, "") and prev_val is None):
+            flash("Meter readings must be non-negative numbers. Nothing was saved.", "error")
+            return redirect(url_for("months.show", bill_id=bill.id))
+        parsed.append((pid, current_val, prev_val))
+
+    for pid, current_val, prev_val in parsed:
+        reading_repo.upsert(bill.id, pid, current_val, prev_val)
 
     return redirect(url_for("months.show", bill_id=bill.id, saved=1))
 
@@ -417,11 +449,8 @@ def participants_create(bill_id: int):
     if bill.archived:
         flash("This month is archived. Unarchive to make changes.", "error")
         return redirect(url_for("months.show", bill_id=bill.id))
-    try:
-        pid = int(request.form.get("participant_id") or 0)
-    except ValueError:
-        pid = 0
-    if not pid:
+    pid = parse_id(request.form.get("participant_id"))
+    if not pid or _get_participants_repo().get(pid) is None:
         flash("Select a participant", "error")
         return redirect(url_for("months.show", bill_id=bill.id))
     month_part_repo.add(bill.id, pid)
@@ -441,6 +470,13 @@ def participants_delete(bill_id: int, pid: int):
         return redirect(url_for("home.index"))
     if bill.archived:
         flash("This month is archived. Unarchive to make changes.", "error")
+        return redirect(url_for("months.show", bill_id=bill.id))
+    members = {m.participant_id for m in month_part_repo.list_for_month(bill.id)}
+    if members == {pid}:
+        # A month with no members is treated as "everyone" (that is how
+        # months from before membership tracking look), so removing the last
+        # person would silently bring all the others back.
+        flash("A month needs at least one participant. Link someone else first.", "error")
         return redirect(url_for("months.show", bill_id=bill.id))
     month_part_repo.remove(bill.id, pid)
     flash("Participant unlinked from month", "info")

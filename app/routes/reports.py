@@ -94,7 +94,6 @@ def get_report_data():
     
     # Get all participants
     all_participants = participants_repo.list_all()
-    participant_names = {p.id: p.name for p in all_participants}
     
     # Get all bills (including archived) in range
     all_bills = bill_repo.list_all_including_archived()
