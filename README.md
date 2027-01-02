@@ -2,7 +2,7 @@
 
 [![Docker Build](https://github.com/phdwight/billsonline/actions/workflows/docker-build.yml/badge.svg)](https://github.com/phdwight/billsonline/actions/workflows/docker-build.yml)
 [![Test Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)](tests/)
-[![Tests](https://img.shields.io/badge/tests-421%20passing-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-422%20passing-brightgreen)](tests/)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
@@ -55,7 +55,7 @@ When someone shouldn't pay (part of) a component — e.g., they were away — a 
 ## Features
 
 ### Bill Management
-- **Billing period cards**: Home lists months with grand total, participant count, and Active/Archived status, grouped under a heading per year with that year's month count and total. Creating, archiving or deleting a month returns to that month's year.
+- **Billing period cards**: Home lists months with grand total, participant count, and Active/Archived status, grouped under a heading per year with that year's month count and total. Creating, archiving or deleting a month, and **Back** on a month page, return to that month's year.
 - **Year filter**: Pick a year or **All** above the cards. Home opens on the current year; if it has no months yet, on the most recent year that does. The choice is in the address (`/?year=2026`, `/?year=all`), so it can be bookmarked.
 - **Archive / Unarchive**: Archived months become read-only but remain fully viewable and exportable
 - **PDF Export**: A printable month summary — meter consumption with base costs and ₱/kWh rate, components with custom shares, redistribution rules with derived amounts, the final per-participant computation, and all attached photos in a captioned appendix
@@ -231,7 +231,7 @@ Open **Reports** to pick a From/To month range. The highlights row summarizes th
 
 ## Tests
 
-The project includes **421 tests** (~91% code coverage of `app/`): 402 backend tests (BDD-style with Gherkin feature files, plus plain pytest) and 19 Playwright browser tests. A separate smoke suite (12 cases) runs against the Docker image.
+The project includes **422 tests** (~91% code coverage of `app/`): 403 backend tests (BDD-style with Gherkin feature files, plus plain pytest) and 19 Playwright browser tests. A separate smoke suite (12 cases) runs against the Docker image.
 
 ### Run All Tests
 
@@ -393,7 +393,7 @@ billsonline/
 │   ├── templates/           # Jinja2 templates (and the service worker script)
 │   └── static/              # style.css, js/, icons/, bundled fonts, favicons
 ├── tests/
-│   ├── bdd/                 # Backend tests (402)
+│   ├── bdd/                 # Backend tests (403)
 │   ├── features/            # Gherkin feature files (16)
 │   ├── ui/                  # Playwright UI tests (19)
 │   └── smoke/               # Playwright smoke tests against the Docker image (5 tests, 12 cases)

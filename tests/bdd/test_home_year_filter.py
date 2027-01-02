@@ -149,3 +149,12 @@ def test_archiving_and_deleting_return_to_the_months_year(client):
     assert client.post(f"/months/{nov}/archive").headers["Location"].endswith(f"/?year={THIS_YEAR - 1}")
     assert client.post(f"/months/{dec}/delete").headers["Location"].endswith(f"/?year={THIS_YEAR - 1}")
     assert client.post("/months/999999/delete").status_code == 404
+
+
+def test_back_from_a_month_returns_to_its_year(client):
+    _add(THIS_YEAR, 1)
+    _add(THIS_YEAR - 1, 11)
+    nov = MonthlyBill.query.filter_by(year=THIS_YEAR - 1, month=11).one().id
+    html = client.get(f"/months/{nov}").get_data(as_text=True)
+    assert f'href="/?year={THIS_YEAR - 1}"' in html
+    assert _labels(client.get(f"/?year={THIS_YEAR - 1}").get_data(as_text=True)) == [f"November {THIS_YEAR - 1}"]
