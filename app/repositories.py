@@ -211,6 +211,16 @@ class BillComponentRepository:
             .all()
         )
 
+    def totals_by_month(self) -> dict[int, float]:
+        """{month_id: sum of component amounts} for every month that has
+        components, in one query."""
+        rows = (
+            db.session.query(BillComponent.month_id, db.func.sum(BillComponent.amount))
+            .group_by(BillComponent.month_id)
+            .all()
+        )
+        return {month_id: float(total or 0) for month_id, total in rows}
+
     def add(
         self,
         month_id: int,

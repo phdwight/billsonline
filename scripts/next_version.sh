@@ -6,6 +6,9 @@
 # increased by one. To start a new minor or major line, raise the VERSION file
 # in a PR: when VERSION is higher than every tag, it is used as is.
 #
+# If the current commit already carries a release tag (the workflow was
+# re-run), that version is printed again instead of inventing a second one.
+#
 # Usage: bash scripts/next_version.sh      (run inside the repository, tags fetched)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,6 +19,12 @@ base="$(tr -d '[:space:]' < VERSION)"
 if ! [[ "$base" =~ $semver ]]; then
   echo "VERSION must be MAJOR.MINOR.PATCH, got '$base'" >&2
   exit 1
+fi
+
+existing="$(git tag --points-at HEAD --list 'v*' | sed 's/^v//' | grep -E "$semver" | sort -V | tail -n 1 || true)"
+if [[ -n "$existing" ]]; then
+  echo "$existing"
+  exit 0
 fi
 
 latest="$(git tag --list 'v*' | sed 's/^v//' | grep -E "$semver" | sort -V | tail -n 1 || true)"

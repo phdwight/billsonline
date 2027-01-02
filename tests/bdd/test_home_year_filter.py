@@ -110,3 +110,42 @@ def test_pagination_keeps_the_filter(client):
 def test_empty_home_page_has_no_filter(client):
     html = client.get("/").get_data(as_text=True)
     assert "No billing periods yet" in html and "year-filter" not in html
+
+
+def test_year_heading_describes_the_whole_year_when_split_across_pages(client):
+    _add(THIS_YEAR, 1, 2)
+    _add(THIS_YEAR - 1, *range(1, 13))
+    page1 = client.get("/?year=all").get_data(as_text=True)
+    assert "12 months · ₱1,200.00 · showing 10 on this page" in page1
+    page2 = client.get("/?year=all&page=2").get_data(as_text=True)
+    assert "12 months · ₱1,200.00 · showing 2 on this page" in page2
+    single = client.get(f"/?year={THIS_YEAR - 1}").get_data(as_text=True)
+    assert "12 months · ₱1,200.00</span>" in single
+
+
+def test_year_total_uses_components_when_a_month_has_them(client):
+    from app.models import BillComponent
+    _add(THIS_YEAR, 1, 2)
+    jan = MonthlyBill.query.filter_by(year=THIS_YEAR, month=1).one()
+    db.session.add(BillComponent(month_id=jan.id, name="Rent", amount=5000.0, split_method="equal"))
+    db.session.commit()
+    assert "2 months · ₱5,100.00" in client.get("/").get_data(as_text=True)
+
+
+def test_creating_a_month_in_another_year_lands_on_that_year(client):
+    _add(THIS_YEAR, 1)
+    resp = client.post("/months/", data={"year": THIS_YEAR - 3, "month": 6, "electricity_amount": "100",
+                                         "water_amount": "0", "internet_amount": "0"})
+    assert resp.headers["Location"].endswith(f"/?year={THIS_YEAR - 3}")
+    html = client.get(resp.headers["Location"]).get_data(as_text=True)
+    assert f"June {THIS_YEAR - 3}" in _labels(html)
+
+
+def test_archiving_and_deleting_return_to_the_months_year(client):
+    _add(THIS_YEAR, 1)
+    _add(THIS_YEAR - 1, 11, 12)
+    nov = MonthlyBill.query.filter_by(year=THIS_YEAR - 1, month=11).one().id
+    dec = MonthlyBill.query.filter_by(year=THIS_YEAR - 1, month=12).one().id
+    assert client.post(f"/months/{nov}/archive").headers["Location"].endswith(f"/?year={THIS_YEAR - 1}")
+    assert client.post(f"/months/{dec}/delete").headers["Location"].endswith(f"/?year={THIS_YEAR - 1}")
+    assert client.post("/months/999999/delete").status_code == 404

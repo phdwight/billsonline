@@ -101,7 +101,7 @@ All state changes are POST; there is no PUT/DELETE.
 
 | Blueprint | Routes |
 | --- | --- |
-| `home` | `GET /` — month cards grouped by year, archived included, 12 per page. `?year=<yyyy>` or `?year=all`; default is the current year, or the latest year with months when the current one has none (`_select_year`) |
+| `home` | `GET /` — month cards grouped by year, archived included, 12 per page. `?year=<yyyy>` or `?year=all`; default is the current year, or the latest year with months when the current one has none (`_select_year`). Year headings show the whole year's count and total. Creating, archiving or deleting a month redirects to `/?year=<that year>` |
 | `admin` | `GET /admin` — management page (active months 10 per page, participants, new-month form) |
 | `months` | `GET /months/` (redirects to `/admin`), `POST /months/`, `GET /months/new`, `GET /months/archived`, `GET|POST /months/<id>`, `GET /months/<id>/edit`, `POST /months/<id>/delete`, `/archive`, `/unarchive`, `POST /months/<id>/readings`, `POST /months/<id>/participants`, `POST /months/<id>/participants/<pid>/delete`, `GET|POST /months/<id>/reading-photo`, `POST /months/<id>/reading-photo/delete`, `GET /months/<id>/export.pdf` |
 | `components` | `POST /months/<id>/components/`, `POST .../<cid>`, `POST .../<cid>/delete`, `POST .../convert-legacy`, `POST .../<cid>/photos`, `GET .../<cid>/photos/<photo_id>`, `POST .../<cid>/photos/<photo_id>/delete` |
@@ -337,10 +337,12 @@ There is no migration step to run. To change the schema:
 ### Release
 
 PR from `develop` to `main`; `main` is protected and accepts nothing else,
-administrators included. On merge, CI computes the next version with
+administrators included, and the `test` check must pass on an up-to-date
+branch. On merge, CI computes the next version with
 `scripts/next_version.sh` (latest `v*` tag, patch + 1), tags the merged commit
 and publishes the image with that version written into it through the
-`APP_VERSION` build argument. CI commits nothing to `main`. Leave the
+`APP_VERSION` build argument. A commit that already carries a release tag
+keeps it on a re-run. CI commits nothing to `main`. Leave the
 `VERSION` file alone unless you are starting a new minor or major line: a
 `VERSION` higher than every tag is released as is. Then
 fast-forward `develop` to `origin/main` (see `.harness/phases/iterative_coding.md`).

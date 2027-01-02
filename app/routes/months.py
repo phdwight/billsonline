@@ -233,7 +233,8 @@ def create():
         pass
 
     flash("Month created", "info")
-    return redirect(url_for("home.index"))
+    # Land on the new month's year: the home page filters by year.
+    return redirect(url_for("home.index", year=year))
 
 
 @bp.get("/<int:bill_id>")
@@ -322,18 +323,22 @@ def update(bill_id: int):
 def delete(bill_id: int):
     """POST /months/<id>/delete - Delete a month (DELETE emulation via POST)."""
     bill_repo = _get_bill_repo()
+    bill = bill_repo.get_by_id(bill_id)
+    year = bill.year if bill else None
     bill_repo.delete(bill_id)
     flash("Month deleted", "info")
-    return redirect(url_for("home.index"))
+    # Back to the year the user was working in (home falls back to its
+    # default if that was the year's last month).
+    return redirect(url_for("home.index", year=year))
 
 
 @bp.post("/<int:bill_id>/archive")
 def archive(bill_id: int):
     """POST /months/<id>/archive - Archive a month."""
     bill_repo = _get_bill_repo()
-    bill_repo.set_archived(bill_id, True)
+    bill = bill_repo.set_archived(bill_id, True)
     flash("Month archived", "info")
-    return redirect(url_for("home.index"))
+    return redirect(url_for("home.index", year=bill.year))
 
 
 @bp.post("/<int:bill_id>/unarchive")

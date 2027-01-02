@@ -31,7 +31,7 @@
 <section class="year-group" aria-labelledby="year-{{ group.year }}">
   <div class="year-group-head">
     <h2 id="year-{{ group.year }}">{{ group.year }}</h2>
-    <span class="year-group-meta">{{ group.cards|length }} month{{ '' if group.cards|length == 1 else 's' }} · ₱{{ '{:,.2f}'.format(group.total) }}</span>
+    <span class="year-group-meta">{{ group.count }} month{{ '' if group.count == 1 else 's' }} · ₱{{ '{:,.2f}'.format(group.total) }}{% if group.cards|length < group.count %} · showing {{ group.cards|length }} on this page{% endif %}</span>
   </div>
   <div class="month-grid">
     {% for c in group.cards %}

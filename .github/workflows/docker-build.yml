@@ -72,10 +72,16 @@ jobs:
           NEW_VERSION="$(bash scripts/next_version.sh)"
           echo "Releasing $NEW_VERSION"
 
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-          git tag -a "v$NEW_VERSION" -m "v$NEW_VERSION" "$GITHUB_SHA"
-          git push origin "v$NEW_VERSION"
+          # On a re-run the commit is already tagged and the script returns
+          # that same version: build it again, but do not tag twice.
+          if git rev-parse -q --verify "refs/tags/v$NEW_VERSION" >/dev/null; then
+            echo "v$NEW_VERSION already exists on this commit; not tagging again"
+          else
+            git config --local user.email "github-actions[bot]@users.noreply.github.com"
+            git config --local user.name "github-actions[bot]"
+            git tag -a "v$NEW_VERSION" -m "v$NEW_VERSION" "$GITHUB_SHA"
+            git push origin "v$NEW_VERSION"
+          fi
 
           echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
 

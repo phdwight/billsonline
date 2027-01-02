@@ -91,9 +91,18 @@ def index():
 
     all_bills = bill_repo.list_all_including_archived()  # newest first
 
+    # Per-year month count and total over ALL of the year's months, so the
+    # headings stay true when a year is split across pages in the "All" view.
+    component_totals = component_repo.totals_by_month()
     counts: dict[int, int] = {}
+    year_totals: dict[int, float] = {}
     for bill in all_bills:
         counts[bill.year] = counts.get(bill.year, 0) + 1
+        if bill.id in component_totals:
+            month_total = component_totals[bill.id]
+        else:
+            month_total = _grand_total(bill, [])
+        year_totals[bill.year] = year_totals.get(bill.year, 0.0) + month_total
     years = sorted(counts, reverse=True)
 
     selected_year = _select_year(request.args.get("year"), years, date.today())
@@ -121,14 +130,17 @@ def index():
             "has_readings": has_readings,
         }
         if not groups or groups[-1]["year"] != bill.year:
-            groups.append({"year": bill.year, "cards": [], "total": 0.0})
+            groups.append({
+                "year": bill.year,
+                "cards": [],
+                "count": counts[bill.year],
+                "total": year_totals[bill.year],
+            })
         groups[-1]["cards"].append(card)
-        groups[-1]["total"] += card["total"]
 
     return render_template(
         "index.html",
         groups=groups,
-        cards=[card for group in groups for card in group["cards"]],
         years=[{"year": y, "count": counts[y]} for y in years],
         selected_year=selected_year,
         year_param=("all" if selected_year is None else selected_year),
