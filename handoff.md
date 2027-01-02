@@ -270,8 +270,14 @@ Installable; manifest at `/manifest.webmanifest`. The service worker's cache
 names include the app version. It precaches the offline page and local static
 assets, serves `/static/` stale-while-revalidate and pages network-first with
 the cached copy or `/offline` as fallback, ignores non-GET requests, and never
-caches `no-store` responses. Static URLs carry `?v=<version>` (added in
-`factory.py`) so a new release never pairs new HTML with cached old JS/CSS.
+caches `no-store` responses. Pages are cached as they are visited, but the
+first visit loads before the worker controls the page, so the worker also
+fetches the home page (`/`, the manifest's `start_url`) once at install into
+the runtime cache; later visits refresh that copy. This fetch is best effort
+and separate from the `addAll()` precache on purpose: a failure must not fail
+the install, and a `no-store` (flash-bearing) response must not be stored.
+Static URLs carry `?v=<version>` (added in `factory.py`) so a new release
+never pairs new HTML with cached old JS/CSS.
 A waiting worker is activated only when the user accepts the update prompt.
 
 ### ASGI wrapper (`asgi.py`)

@@ -194,8 +194,22 @@ def test_pwa_service_worker_and_offline(page: Page, monitor: ErrorMonitor, base_
     scope = page.evaluate("async () => (await navigator.serviceWorker.ready).scope")
     assert scope.endswith("/"), f"expected root scope, got {scope!r}"
 
-    # Visit /, /settings/, and /reports/ under SW control so they are cached in RUNTIME_CACHE.
-    page.reload(wait_until="networkidle")
+    # First visit: "/" was loaded before the worker controlled the page, so no
+    # navigation handler ever saw it. The worker caches it at install instead.
+    # It is deliberately not revisited online before the offline checks below.
+    home_precached = page.evaluate(
+        """async () => {
+            const name = (await caches.keys()).find((k) => k.startsWith('billsonline-runtime-v'));
+            if (!name) return null;
+            const hit = await (await caches.open(name)).match('/');
+            return hit ? { status: hit.status, type: hit.headers.get('content-type') } : null;
+        }"""
+    )
+    assert home_precached is not None, "home page was not cached on the first visit"
+    assert home_precached["status"] == 200
+    assert home_precached["type"].startswith("text/html")
+
+    # Visit /settings/ and /reports/ under SW control so they are cached in RUNTIME_CACHE.
     page.goto(f"{base_url}/settings/", wait_until="networkidle")
     page.goto(f"{base_url}/reports/", wait_until="networkidle")
     cache_keys = page.evaluate("async () => await caches.keys()")
@@ -211,7 +225,7 @@ def test_pwa_service_worker_and_offline(page: Page, monitor: ErrorMonitor, base_
         expect(page.locator("h1")).to_have_text("You're offline")
         expect(page.locator("#pwa-offline-banner")).to_be_visible()
 
-        # Previously visited Home route should render from RUNTIME_CACHE with exact heading.
+        # Home, visited only once before the worker took control, renders from RUNTIME_CACHE.
         page.goto(f"{base_url}/", wait_until="domcontentloaded")
         expect(page.locator("h1")).to_have_text("Billing Periods")
         expect(page.locator("#pwa-offline-banner")).to_be_visible()
