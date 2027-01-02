@@ -85,8 +85,9 @@ def home_year_param(bill_year: int) -> int | None:
     """`year` value for a link from a month back to the home page.
 
     None when the month's year is the one home shows by default, so the link
-    is plain "/": that is the URL the service worker has cached for offline
-    use (nav link, PWA start URL). Otherwise the month's year, so the page
+    is plain "/": that is the URL the nav link and the PWA start URL use, so
+    it is the one the service worker is most likely to have cached for
+    offline use. Otherwise the month's year, so the page
     the user lands on actually contains the month.
     """
     years = sorted({b.year for b in _get_bill_repo().list_all_including_archived()}, reverse=True)
