@@ -2,7 +2,7 @@
 
 [![Docker Build](https://github.com/phdwight/billsonline/actions/workflows/docker-build.yml/badge.svg)](https://github.com/phdwight/billsonline/actions/workflows/docker-build.yml)
 [![Test Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)](tests/)
-[![Tests](https://img.shields.io/badge/tests-399%20passing-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-424%20passing-brightgreen)](tests/)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
@@ -25,7 +25,7 @@ Splitting bills in a shared household is often complicated:
 The people sharing the bills (e.g., Alice, Bob, Charlie). Add them once — in **Settings → People Directory** or on the Manage page — and they're available for all months. When creating a new month you choose which participants to include; only those appear in that month's readings, adjustments, and contributions.
 
 ### Monthly Bills
-Each month gets its own billing period containing components, meter readings, and per-participant results. The home page shows periods as cards with their grand total and status (Active/Archived).
+Each month gets its own billing period containing components, meter readings, and per-participant results. The home page shows periods as cards with their grand total and status (Active/Archived), grouped by year.
 
 ### Bill Components
 Individual line items within a monthly bill. Each component has:
@@ -55,7 +55,8 @@ When someone shouldn't pay (part of) a component — e.g., they were away — a 
 ## Features
 
 ### Bill Management
-- **Billing period cards**: Home lists all months with grand total, participant count, and Active/Archived status
+- **Billing period cards**: Home lists months with grand total, participant count, and Active/Archived status, grouped under a heading per year with that year's month count and total. Creating, archiving or deleting a month, and **Back** on a month page, return to that month's year.
+- **Year filter**: Pick a year or **All** above the cards. Home opens on the current year; if it has no months yet, on the most recent year that does. The choice is in the address (`/?year=2026`, `/?year=all`), so it can be bookmarked.
 - **Archive / Unarchive**: Archived months become read-only but remain fully viewable and exportable
 - **PDF Export**: A printable month summary — meter consumption with base costs and ₱/kWh rate, components with custom shares, redistribution rules with derived amounts, the final per-participant computation, and all attached photos in a captioned appendix
 
@@ -230,7 +231,7 @@ Open **Reports** to pick a From/To month range. The highlights row summarizes th
 
 ## Tests
 
-The project includes **399 tests** (~91% code coverage of `app/`): 380 backend tests (BDD-style with Gherkin feature files, plus plain pytest) and 19 Playwright browser tests. A separate smoke suite (12 cases) runs against the Docker image.
+The project includes **424 tests** (~91% code coverage of `app/`): 405 backend tests (BDD-style with Gherkin feature files, plus plain pytest) and 19 Playwright browser tests. A separate smoke suite (12 cases) runs against the Docker image.
 
 ### Run All Tests
 
@@ -279,7 +280,7 @@ Backend BDD suites live in `tests/bdd/` with Gherkin feature files in `tests/fea
 | `meter_readings.feature` | 5 | Meter reading tracking |
 | `version.feature` | 5 | Version utility tests |
 
-Plain pytest suites cover the newer features: bill photo compression/upload/serving (`test_component_images.py`), PDF export content (`test_pdf_export.py`), the archived redistribution summary (`test_archived_redistribution.py`), base usage cost display (`test_usage_base_cost.py`), monthly consumption totals (`test_monthly_consumption.py`), backup-restore schema upgrades (`test_database_restore_schema.py`), security headers and markup guidance (`test_modern_web_guidance.py`), the PWA manifest and service worker (`test_pwa.py`), and data-integrity and input-handling regressions — split math, delete cleanup, restore validation, invalid input (`test_review_hardening.py`).
+Plain pytest suites cover the newer features: bill photo compression/upload/serving (`test_component_images.py`), PDF export content (`test_pdf_export.py`), the archived redistribution summary (`test_archived_redistribution.py`), base usage cost display (`test_usage_base_cost.py`), monthly consumption totals (`test_monthly_consumption.py`), backup-restore schema upgrades (`test_database_restore_schema.py`), security headers and markup guidance (`test_modern_web_guidance.py`), the PWA manifest and service worker (`test_pwa.py`), the home page year filter (`test_home_year_filter.py`), the release version rule (`test_release_version.py`), and data-integrity and input-handling regressions — split math, delete cleanup, restore validation, invalid input (`test_review_hardening.py`).
 
 **Example BDD Scenario:**
 
@@ -392,7 +393,7 @@ billsonline/
 │   ├── templates/           # Jinja2 templates (and the service worker script)
 │   └── static/              # style.css, js/, icons/, bundled fonts, favicons
 ├── tests/
-│   ├── bdd/                 # Backend tests (380)
+│   ├── bdd/                 # Backend tests (405)
 │   ├── features/            # Gherkin feature files (16)
 │   ├── ui/                  # Playwright UI tests (19)
 │   └── smoke/               # Playwright smoke tests against the Docker image (5 tests, 12 cases)
@@ -473,13 +474,13 @@ GitHub Actions ([docker-build.yml](.github/workflows/docker-build.yml)):
 
 CI never commits to `main`. The released version lives in the git tag and in the image:
 
-- Each merge to `main` releases the latest `v*` tag's version with the patch number increased by one ([scripts/next_version.sh](scripts/next_version.sh)).
+- Each merge to `main` releases the latest `v*` tag's version with the patch number increased by one ([scripts/next_version.sh](scripts/next_version.sh)). Re-running the workflow for a commit that is already tagged rebuilds that same version.
 - To start a new minor or major line, raise the `VERSION` file in a PR (for example to `2.1.0`). When `VERSION` is higher than every tag, it is used as is.
 - Otherwise leave `VERSION` alone. In the repository it is only the base for local development, so a local run can show an older number than the published image.
 
 ### Branch protection
 
-`main` is protected: changes reach it only through a pull request, for administrators too, and force pushes and branch deletion are blocked. Release tags are not affected, which is why the release workflow tags instead of committing.
+`main` is protected: changes reach it only through a pull request, for administrators too. The `test` check must pass and the branch must be up to date with `main` before merging. Force pushes and branch deletion are blocked. Release tags are not affected, which is why the release workflow tags instead of committing.
 
 ## Contributing
 
