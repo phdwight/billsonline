@@ -20,6 +20,7 @@ from ..forms import MonthForm
 from ..services.bill_calculator import VALID_SPLIT_METHODS, DISTRIBUTION_SPLIT_METHODS
 from ..services.month_service import MonthService
 from ._parsing import parse_amount, parse_id, parse_money, parse_page, parse_position
+from .home import home_year_param
 from .components import MAX_COMPONENT_NAME
 
 bp = Blueprint("months", __name__, url_prefix="/months")
@@ -233,7 +234,8 @@ def create():
         pass
 
     flash("Month created", "info")
-    return redirect(url_for("home.index"))
+    # Land on the new month's year: the home page filters by year.
+    return redirect(url_for("home.index", year=year))
 
 
 @bp.get("/<int:bill_id>")
@@ -246,7 +248,11 @@ def show(bill_id: int):
         flash("Month not found", "error")
         return redirect(url_for("home.index"))
 
-    return render_template("month_detail.html", **data)
+    return render_template(
+        "month_detail.html",
+        home_year=home_year_param(data["bill"].year),
+        **data,
+    )
 
 
 @bp.get("/<int:bill_id>/edit")
@@ -322,18 +328,22 @@ def update(bill_id: int):
 def delete(bill_id: int):
     """POST /months/<id>/delete - Delete a month (DELETE emulation via POST)."""
     bill_repo = _get_bill_repo()
+    bill = bill_repo.get_by_id(bill_id)
+    year = bill.year if bill else None
     bill_repo.delete(bill_id)
     flash("Month deleted", "info")
-    return redirect(url_for("home.index"))
+    # Back to the year the user was working in (home falls back to its
+    # default if that was the year's last month).
+    return redirect(url_for("home.index", year=year))
 
 
 @bp.post("/<int:bill_id>/archive")
 def archive(bill_id: int):
     """POST /months/<id>/archive - Archive a month."""
     bill_repo = _get_bill_repo()
-    bill_repo.set_archived(bill_id, True)
+    bill = bill_repo.set_archived(bill_id, True)
     flash("Month archived", "info")
-    return redirect(url_for("home.index"))
+    return redirect(url_for("home.index", year=bill.year))
 
 
 @bp.post("/<int:bill_id>/unarchive")
