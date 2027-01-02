@@ -1,6 +1,8 @@
 """Home routes - single responsibility: handle home/index pages."""
 from __future__ import annotations
 
+from datetime import date
+
 from flask import Blueprint, render_template, request
 
 from ..repositories import (
@@ -9,6 +11,7 @@ from ..repositories import (
     MonthlyBillRepository,
     MonthParticipantRepository,
 )
+from ._parsing import parse_page
 
 bp = Blueprint("home", __name__)
 
@@ -59,31 +62,56 @@ def _grand_total(bill, components) -> float:
     )
 
 
+def _select_year(raw: str | None, years: list[int], today: date) -> int | None:
+    """Which year the home page shows. None means every year.
+
+    ?year=all shows everything and ?year=<n> that year. With no (or an
+    unusable) parameter the current year is shown; if it has no months yet,
+    the most recent year that does, so the page is not empty every January.
+    """
+    if raw is not None:
+        text = raw.strip().lower()
+        if text == "all":
+            return None
+        # Length check first: int() refuses absurdly long digit strings.
+        if len(text) <= 4 and text.isascii() and text.isdigit() and int(text) in years:
+            return int(text)
+    if today.year in years:
+        return today.year
+    return years[0] if years else None
+
+
 @bp.get("/")
 def index():
-    """Home page: billing periods as a card grid (Industry redesign)."""
+    """Home page: billing periods as cards, grouped by year with a year filter."""
     bill_repo = _get_bill_repo()
     component_repo = _get_component_repo()
     month_part_repo = _get_month_part_repo()
     reading_repo = _get_reading_repo()
 
-    bills = bill_repo.list_all_including_archived()
+    all_bills = bill_repo.list_all_including_archived()  # newest first
 
-    try:
-        page = max(1, int(request.args.get("page", 1) or 1))
-    except ValueError:
-        page = 1
+    counts: dict[int, int] = {}
+    for bill in all_bills:
+        counts[bill.year] = counts.get(bill.year, 0) + 1
+    years = sorted(counts, reverse=True)
+
+    selected_year = _select_year(request.args.get("year"), years, date.today())
+    bills = [b for b in all_bills if selected_year is None or b.year == selected_year]
+
+    page = parse_page(request.args)
     total_pages = max(1, (len(bills) + PER_PAGE - 1) // PER_PAGE)
     page = min(page, total_pages)
     page_bills = bills[(page - 1) * PER_PAGE: page * PER_PAGE]
 
-    cards = []
+    # One group per year, in the order the months are listed (newest first).
+    groups: list[dict] = []
     for bill in page_bills:
         components = component_repo.list_for_month(bill.id)
         members = month_part_repo.list_for_month(bill.id)
         readings = reading_repo.list_for_month(bill.id)
         total_usage, has_readings = _month_usage(readings, members)
-        cards.append({
+        card = {
             "bill": bill,
             "label": f"{MONTH_NAMES[bill.month - 1]} {bill.year}",
             "total": _grand_total(bill, components),
@@ -91,11 +119,20 @@ def index():
             "component_count": len(components),
             "total_usage": total_usage,
             "has_readings": has_readings,
-        })
+        }
+        if not groups or groups[-1]["year"] != bill.year:
+            groups.append({"year": bill.year, "cards": [], "total": 0.0})
+        groups[-1]["cards"].append(card)
+        groups[-1]["total"] += card["total"]
 
     return render_template(
         "index.html",
-        cards=cards,
+        groups=groups,
+        cards=[card for group in groups for card in group["cards"]],
+        years=[{"year": y, "count": counts[y]} for y in years],
+        selected_year=selected_year,
+        year_param=("all" if selected_year is None else selected_year),
+        total_count=len(all_bills),
         page=page,
         total_pages=total_pages,
     )

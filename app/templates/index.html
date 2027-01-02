@@ -15,40 +15,62 @@
   </div>
 </div>
 
-<div class="month-grid">
-  {% for c in cards %}
-  <a class="card blueprint elev-sm month-card{{ ' is-archived' if c.bill.archived }}" href="{{ url_for('months.show', bill_id=c.bill.id) }}"
-     style="animation-delay: {{ loop.index0 * 0.05 }}s">
-    <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-    <div class="month-card-top">
-      <span class="card-kicker">{{ 'Archived' if c.bill.archived else 'Current period' }}</span>
-      <span class="tag {{ 'tag-neutral' if c.bill.archived else 'tag-accent' }}">{{ 'Archived' if c.bill.archived else 'Active' }}</span>
-    </div>
-    <h2>{{ c.label }}</h2>
-    <div class="month-card-metrics">
-      <div class="month-card-total">₱{{ '{:,.2f}'.format(c.total) }}</div>
-      <div class="month-card-usage{{ '' if c.has_readings else ' is-empty' }}">
-        <svg width="14" height="14" aria-hidden="true"><use href="#icon-zap"/></svg>
-        {% if c.has_readings %}{{ '{:,.2f}'.format(c.total_usage) }} kWh{% else %}No usage recorded{% endif %}
-      </div>
-    </div>
-    <div class="month-card-footer">
-      <span>{{ c.participant_count }} participant{{ '' if c.participant_count == 1 else 's' }}</span>
-      <span class="month-card-open">Open
-        <svg width="14" height="14" aria-hidden="true"><use href="#icon-arrow-right"/></svg>
-      </span>
-    </div>
-  </a>
-  {% else %}
-  <div class="empty-state">No billing periods yet. Create your first month to get started.</div>
+{% if years %}
+<nav class="year-filter" aria-label="Filter billing periods by year">
+  <span class="mini-label">Year</span>
+  {% for y in years %}
+  <a class="year-chip{{ ' is-active' if selected_year == y.year }}" href="{{ url_for('home.index', year=y.year) }}"
+     {% if selected_year == y.year %}aria-current="true"{% endif %}>{{ y.year }}<span class="year-chip-count" aria-hidden="true">{{ y.count }}</span><span class="visually-hidden">, {{ y.count }} month{{ '' if y.count == 1 else 's' }}</span></a>
   {% endfor %}
+  <a class="year-chip{{ ' is-active' if selected_year is none }}" href="{{ url_for('home.index', year='all') }}"
+     {% if selected_year is none %}aria-current="true"{% endif %}>All<span class="year-chip-count" aria-hidden="true">{{ total_count }}</span><span class="visually-hidden">, {{ total_count }} month{{ '' if total_count == 1 else 's' }}</span></a>
+</nav>
+{% endif %}
+
+{% for group in groups %}
+<section class="year-group" aria-labelledby="year-{{ group.year }}">
+  <div class="year-group-head">
+    <h2 id="year-{{ group.year }}">{{ group.year }}</h2>
+    <span class="year-group-meta">{{ group.cards|length }} month{{ '' if group.cards|length == 1 else 's' }} · ₱{{ '{:,.2f}'.format(group.total) }}</span>
+  </div>
+  <div class="month-grid">
+    {% for c in group.cards %}
+    <a class="card blueprint elev-sm month-card{{ ' is-archived' if c.bill.archived }}" href="{{ url_for('months.show', bill_id=c.bill.id) }}"
+       style="animation-delay: {{ loop.index0 * 0.05 }}s">
+      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <div class="month-card-top">
+        <span class="card-kicker">{{ 'Archived' if c.bill.archived else 'Current period' }}</span>
+        <span class="tag {{ 'tag-neutral' if c.bill.archived else 'tag-accent' }}">{{ 'Archived' if c.bill.archived else 'Active' }}</span>
+      </div>
+      <h3>{{ c.label }}</h3>
+      <div class="month-card-metrics">
+        <div class="month-card-total">₱{{ '{:,.2f}'.format(c.total) }}</div>
+        <div class="month-card-usage{{ '' if c.has_readings else ' is-empty' }}">
+          <svg width="14" height="14" aria-hidden="true"><use href="#icon-zap"/></svg>
+          {% if c.has_readings %}{{ '{:,.2f}'.format(c.total_usage) }} kWh{% else %}No usage recorded{% endif %}
+        </div>
+      </div>
+      <div class="month-card-footer">
+        <span>{{ c.participant_count }} participant{{ '' if c.participant_count == 1 else 's' }}</span>
+        <span class="month-card-open">Open
+          <svg width="14" height="14" aria-hidden="true"><use href="#icon-arrow-right"/></svg>
+        </span>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+<div class="month-grid">
+  <div class="empty-state">No billing periods yet. Create your first month to get started.</div>
 </div>
+{% endfor %}
 
 {% if total_pages > 1 %}
 <nav class="pagination" aria-label="Pagination">
-  {% if page > 1 %}<a class="btn btn-secondary btn-sm" href="?page={{ page - 1 }}">« Prev</a>{% endif %}
+  {% if page > 1 %}<a class="btn btn-secondary btn-sm" href="{{ url_for('home.index', year=year_param, page=page - 1) }}">« Prev</a>{% endif %}
   <span class="muted">Page {{ page }} of {{ total_pages }}</span>
-  {% if page < total_pages %}<a class="btn btn-secondary btn-sm" href="?page={{ page + 1 }}">Next »</a>{% endif %}
+  {% if page < total_pages %}<a class="btn btn-secondary btn-sm" href="{{ url_for('home.index', year=year_param, page=page + 1) }}">Next »</a>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

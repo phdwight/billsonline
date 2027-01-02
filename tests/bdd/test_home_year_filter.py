@@ -1,0 +1,112 @@
+"""Home page: months grouped by year, with a year filter defaulting to the current year."""
+import os
+import re
+import tempfile
+from datetime import date
+
+import pytest
+
+from app import create_app
+from app.config import Config
+from app.extensions import db
+from app.models import MonthlyBill
+from app.routes.home import _select_year
+
+THIS_YEAR = date.today().year
+
+
+@pytest.fixture
+def client():
+    cfg = Config()
+    cfg.SQLALCHEMY_DATABASE_URI = f"sqlite:///{os.path.join(tempfile.mkdtemp(), 'home.db')}"
+    cfg.WTF_CSRF_ENABLED = False
+    app = create_app(cfg)
+    with app.app_context():
+        yield app.test_client()
+        db.session.remove()
+        db.engine.dispose()
+
+
+def _add(year, *months):
+    for month in months:
+        db.session.add(MonthlyBill(year=year, month=month, electricity_amount=100,
+                                   water_amount=0, internet_amount=0))
+    db.session.commit()
+
+
+def _labels(html):
+    """Month card headings, in page order."""
+    return re.findall(r"<h3>([A-Z][a-z]+ \d{4})</h3>", html)
+
+
+def _group_years(html):
+    return [int(y) for y in re.findall(r'<h2 id="year-(\d{4})">', html)]
+
+
+@pytest.mark.parametrize("raw,years,expected", [
+    (None, [2027, 2026], 2027),       # current year by default
+    (None, [2026, 2025], 2026),       # current year empty: latest year with months
+    (None, [], None),
+    ("2026", [2027, 2026], 2026),
+    ("all", [2027, 2026], None),
+    ("ALL", [2027, 2026], None),
+    ("1999", [2027, 2026], 2027),     # a year with no months falls back to the default
+    ("abc", [2027, 2026], 2027),
+    pytest.param("9" * 5000, [2027, 2026], 2027, id="huge-number"),
+    ("\u00b2", [2027, 2026], 2027),
+])
+def test_select_year(raw, years, expected):
+    assert _select_year(raw, years, date(2027, 1, 2)) == expected
+
+
+def test_defaults_to_the_current_year(client):
+    _add(THIS_YEAR, 1, 2)
+    _add(THIS_YEAR - 1, 11, 12)
+    html = client.get("/").get_data(as_text=True)
+    assert _group_years(html) == [THIS_YEAR]
+    assert _labels(html) == [f"February {THIS_YEAR}", f"January {THIS_YEAR}"]
+
+
+def test_falls_back_to_latest_year_when_current_year_is_empty(client):
+    _add(THIS_YEAR - 1, 12)
+    _add(THIS_YEAR - 2, 5)
+    html = client.get("/").get_data(as_text=True)
+    assert _group_years(html) == [THIS_YEAR - 1]
+    assert f'aria-current="true">{THIS_YEAR - 1}' in html
+
+
+def test_year_parameter_filters(client):
+    _add(THIS_YEAR, 1)
+    _add(THIS_YEAR - 1, 11, 12)
+    html = client.get(f"/?year={THIS_YEAR - 1}").get_data(as_text=True)
+    assert _labels(html) == [f"December {THIS_YEAR - 1}", f"November {THIS_YEAR - 1}"]
+
+
+def test_all_groups_every_year_newest_first_with_totals(client):
+    _add(THIS_YEAR, 1)
+    _add(THIS_YEAR - 1, 11, 12)
+    html = client.get("/?year=all").get_data(as_text=True)
+    assert _group_years(html) == [THIS_YEAR, THIS_YEAR - 1]
+    assert "2 months · ₱200.00" in html and "1 month · ₱100.00" in html
+
+
+def test_filter_lists_each_year_with_its_count(client):
+    _add(THIS_YEAR, 1)
+    _add(THIS_YEAR - 1, 11, 12)
+    html = client.get("/").get_data(as_text=True)
+    chips = re.findall(r'href="/\?year=(\w+)"[^>]*>\s*(?:\d{4}|All)<span class="year-chip-count"[^>]*>(\d+)<', html)
+    assert chips == [(str(THIS_YEAR), "1"), (str(THIS_YEAR - 1), "2"), ("all", "3")]
+
+
+def test_pagination_keeps_the_filter(client):
+    for offset in range(3):
+        _add(THIS_YEAR - offset, *range(1, 6))       # 15 months over 3 years
+    html = client.get("/?year=all").get_data(as_text=True)
+    assert "Page 1 of 2" in html and 'href="/?year=all&amp;page=2"' in html
+    page2 = client.get("/?year=all&page=2").get_data(as_text=True)
+    assert len(_labels(page2)) == 3 and _group_years(page2) == [THIS_YEAR - 2]
+
+
+def test_empty_home_page_has_no_filter(client):
+    html = client.get("/").get_data(as_text=True)
+    assert "No billing periods yet" in html and "year-filter" not in html
