@@ -166,6 +166,48 @@ def test_service_worker_headers_version_and_precache_urls(pwa_client):
         assert asset_resp.status_code == 200, f"Precached URL {url} returned {asset_resp.status_code}"
 
 
+def test_service_worker_caches_home_at_install_best_effort(pwa_client):
+    """The first visit loads / before the worker controls the page, so the
+    worker fetches it at install to make it available offline straight away."""
+    script = pwa_client.get("/sw.js").get_data(as_text=True)
+    assert 'const HOME_URL = "/";' in script
+
+    # The manifest's start URL is the page that has to work offline.
+    manifest = json.loads(pwa_client.get("/manifest.webmanifest").get_data(as_text=True))
+    assert manifest["start_url"] == "/"
+
+    # Installed alongside the static precache, still without skipWaiting().
+    install_block = re.search(r"addEventListener\('install',[\s\S]*?\n\}\);", script)
+    assert install_block is not None
+    assert "precacheHome()" in install_block.group(0)
+    assert "cache.addAll(PRECACHE_URLS" in install_block.group(0)
+    assert "skipWaiting" not in install_block.group(0)
+
+    # Not through addAll(): that would fail the whole install on an error and
+    # would store a flash-bearing response without looking at Cache-Control.
+    precache_match = re.search(r"const PRECACHE_URLS = \[(.*?)\];", script, re.DOTALL)
+    assert precache_match is not None
+    assert "/" not in re.findall(r'"([^"]+)"', precache_match.group(1))
+
+    home_block = re.search(r"async function precacheHome\(\) \{[\s\S]*?\n\}\n", script)
+    assert home_block is not None
+    body = home_block.group(0)
+    assert "fetch(new Request(HOME_URL, { cache: 'reload' }))" in body
+    assert "isCacheableResponse(response)" in body  # refuses no-store, errors, redirects
+    assert "text/html" in body
+    assert "caches.open(RUNTIME_CACHE)" in body  # where offline navigations look
+    assert re.search(r"try \{[\s\S]*\} catch \(_err\) \{", body), "must never fail the install"
+
+    # What the worker fetches is cacheable normally and refused when it carries a flash.
+    home = pwa_client.get("/")
+    assert home.status_code == 200
+    assert home.mimetype == "text/html"
+    assert "no-store" not in (home.headers.get("Cache-Control") or "")
+    with pwa_client.session_transaction() as sess:
+        sess["_flashes"] = [("success", "Month created")]
+    assert pwa_client.get("/").headers.get("Cache-Control") == "no-store"
+
+
 def test_flash_bearing_html_sets_no_store_header(pwa_app, pwa_client):
     @pwa_app.get("/_test_inline_flash")
     def _test_inline_flash():

@@ -6,6 +6,7 @@ const CACHE_PREFIX = 'billsonline-';
 const STATIC_CACHE = `${CACHE_PREFIX}static-v${CACHE_VERSION}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-v${CACHE_VERSION}`;
 const OFFLINE_URL = {{ url_for('pwa.offline') | tojson }};
+const HOME_URL = {{ url_for('home.index') | tojson }};
 const MANIFEST_URL = {{ url_for('pwa.manifest') | tojson }};
 const MAX_RUNTIME_ENTRIES = 60;
 const REPORTS_TIMEOUT_MS = 12000;
@@ -59,11 +60,32 @@ function fetchWithTimeout(request, timeoutMs) {
   return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
 }
 
+// The first visit loads the home page before this worker controls it, so the
+// navigation handler below never sees that request. Fetch it once at install so
+// the start URL works offline from the first visit; navigations keep the copy
+// fresh. Best effort: it is not in PRECACHE_URLS because addAll() would fail the
+// install on an error and would store a flash-bearing (no-store) response.
+async function precacheHome() {
+  try {
+    const response = await fetch(new Request(HOME_URL, { cache: 'reload' }));
+    const contentType = response.headers.get('content-type') || '';
+    if (isCacheableResponse(response) && contentType.includes('text/html')) {
+      const cache = await caches.open(RUNTIME_CACHE);
+      await putInRuntimeCache(cache, new Request(HOME_URL), response);
+    }
+  } catch (_err) {
+    // Offline or failing: the next visit under this worker caches it.
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) =>
-      cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' })))
-    )
+    Promise.all([
+      caches.open(STATIC_CACHE).then((cache) =>
+        cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' })))
+      ),
+      precacheHome(),
+    ])
   );
 });
 

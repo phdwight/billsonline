@@ -100,7 +100,7 @@ When someone shouldn't pay (part of) a component — e.g., they were away — a 
 
 ### Installable App (PWA)
 - **Install** to a phone home screen or desktop from the browser
-- **Offline page** and cached copies of pages you've already visited when the network is down; changes always need a connection
+- **Offline**: the home page is available from your first visit, along with cached copies of the other pages you've already opened; anything else shows an offline page. Changes always need a connection
 - **Update prompt** when a new version has been deployed
 
 ### User Interface
@@ -231,7 +231,7 @@ Open **Reports** to pick a From/To month range. The highlights row summarizes th
 
 ## Tests
 
-The project includes **424 tests** (~91% code coverage of `app/`): 405 backend tests (BDD-style with Gherkin feature files, plus plain pytest) and 19 Playwright browser tests. A separate smoke suite (12 cases) runs against the Docker image.
+The project includes **425 tests** (~91% code coverage of `app/`): 406 backend tests (BDD-style with Gherkin feature files, plus plain pytest) and 19 Playwright browser tests. A separate smoke suite (12 cases) runs against the Docker image.
 
 ### Run All Tests
 
@@ -393,7 +393,7 @@ billsonline/
 │   ├── templates/           # Jinja2 templates (and the service worker script)
 │   └── static/              # style.css, js/, icons/, bundled fonts, favicons
 ├── tests/
-│   ├── bdd/                 # Backend tests (405)
+│   ├── bdd/                 # Backend tests (406)
 │   ├── features/            # Gherkin feature files (16)
 │   ├── ui/                  # Playwright UI tests (19)
 │   └── smoke/               # Playwright smoke tests against the Docker image (5 tests, 12 cases)
