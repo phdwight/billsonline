@@ -2,7 +2,7 @@
 
 [![Docker Build](https://github.com/phdwight/billsonline/actions/workflows/docker-build.yml/badge.svg)](https://github.com/phdwight/billsonline/actions/workflows/docker-build.yml)
 [![Test Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)](tests/)
-[![Tests](https://img.shields.io/badge/tests-422%20passing-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-424%20passing-brightgreen)](tests/)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
@@ -231,7 +231,7 @@ Open **Reports** to pick a From/To month range. The highlights row summarizes th
 
 ## Tests
 
-The project includes **422 tests** (~91% code coverage of `app/`): 403 backend tests (BDD-style with Gherkin feature files, plus plain pytest) and 19 Playwright browser tests. A separate smoke suite (12 cases) runs against the Docker image.
+The project includes **424 tests** (~91% code coverage of `app/`): 405 backend tests (BDD-style with Gherkin feature files, plus plain pytest) and 19 Playwright browser tests. A separate smoke suite (12 cases) runs against the Docker image.
 
 ### Run All Tests
 
@@ -393,7 +393,7 @@ billsonline/
 │   ├── templates/           # Jinja2 templates (and the service worker script)
 │   └── static/              # style.css, js/, icons/, bundled fonts, favicons
 ├── tests/
-│   ├── bdd/                 # Backend tests (403)
+│   ├── bdd/                 # Backend tests (405)
 │   ├── features/            # Gherkin feature files (16)
 │   ├── ui/                  # Playwright UI tests (19)
 │   └── smoke/               # Playwright smoke tests against the Docker image (5 tests, 12 cases)

@@ -101,7 +101,7 @@ All state changes are POST; there is no PUT/DELETE.
 
 | Blueprint | Routes |
 | --- | --- |
-| `home` | `GET /` — month cards grouped by year, archived included, 12 per page. `?year=<yyyy>` or `?year=all`; default is the current year, or the latest year with months when the current one has none (`_select_year`). Year headings show the whole year's count and total. Creating, archiving or deleting a month redirects to `/?year=<that year>`, and the month page's Back link points there too |
+| `home` | `GET /` — month cards grouped by year, archived included, 12 per page. `?year=<yyyy>` or `?year=all`; default is the current year, or the latest year with months when the current one has none (`_select_year`). Year headings show the whole year's count and total. Creating, archiving or deleting a month redirects to `/?year=<that year>`, and the month page's Back link points there too (plain `/` when that is the default year, so the cached home page still serves it offline; `home_year_param`) |
 | `admin` | `GET /admin` — management page (active months 10 per page, participants, new-month form) |
 | `months` | `GET /months/` (redirects to `/admin`), `POST /months/`, `GET /months/new`, `GET /months/archived`, `GET|POST /months/<id>`, `GET /months/<id>/edit`, `POST /months/<id>/delete`, `/archive`, `/unarchive`, `POST /months/<id>/readings`, `POST /months/<id>/participants`, `POST /months/<id>/participants/<pid>/delete`, `GET|POST /months/<id>/reading-photo`, `POST /months/<id>/reading-photo/delete`, `GET /months/<id>/export.pdf` |
 | `components` | `POST /months/<id>/components/`, `POST .../<cid>`, `POST .../<cid>/delete`, `POST .../convert-legacy`, `POST .../<cid>/photos`, `GET .../<cid>/photos/<photo_id>`, `POST .../<cid>/photos/<photo_id>/delete` |

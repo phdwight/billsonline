@@ -156,5 +156,21 @@ def test_back_from_a_month_returns_to_its_year(client):
     _add(THIS_YEAR - 1, 11)
     nov = MonthlyBill.query.filter_by(year=THIS_YEAR - 1, month=11).one().id
     html = client.get(f"/months/{nov}").get_data(as_text=True)
-    assert f'href="/?year={THIS_YEAR - 1}"' in html
+    assert f'href="/?year={THIS_YEAR - 1}" class="btn btn-secondary"' in html
     assert _labels(client.get(f"/?year={THIS_YEAR - 1}").get_data(as_text=True)) == [f"November {THIS_YEAR - 1}"]
+
+
+def test_back_uses_plain_home_url_for_the_default_year(client):
+    """Plain "/" is what the service worker has cached, so Back works offline."""
+    _add(THIS_YEAR, 1)
+    _add(THIS_YEAR - 1, 11)
+    jan = MonthlyBill.query.filter_by(year=THIS_YEAR, month=1).one().id
+    html = client.get(f"/months/{jan}").get_data(as_text=True)
+    assert 'href="/" class="btn btn-secondary"' in html
+
+
+def test_back_uses_plain_home_url_when_home_falls_back_to_that_year(client):
+    _add(THIS_YEAR - 1, 11)          # nothing in the current year: home defaults to last year
+    nov = MonthlyBill.query.filter_by(year=THIS_YEAR - 1, month=11).one().id
+    html = client.get(f"/months/{nov}").get_data(as_text=True)
+    assert 'href="/" class="btn btn-secondary"' in html

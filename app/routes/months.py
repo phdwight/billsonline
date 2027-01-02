@@ -20,6 +20,7 @@ from ..forms import MonthForm
 from ..services.bill_calculator import VALID_SPLIT_METHODS, DISTRIBUTION_SPLIT_METHODS
 from ..services.month_service import MonthService
 from ._parsing import parse_amount, parse_id, parse_money, parse_page, parse_position
+from .home import home_year_param
 from .components import MAX_COMPONENT_NAME
 
 bp = Blueprint("months", __name__, url_prefix="/months")
@@ -247,7 +248,11 @@ def show(bill_id: int):
         flash("Month not found", "error")
         return redirect(url_for("home.index"))
 
-    return render_template("month_detail.html", **data)
+    return render_template(
+        "month_detail.html",
+        home_year=home_year_param(data["bill"].year),
+        **data,
+    )
 
 
 @bp.get("/<int:bill_id>/edit")

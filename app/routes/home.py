@@ -81,6 +81,18 @@ def _select_year(raw: str | None, years: list[int], today: date) -> int | None:
     return years[0] if years else None
 
 
+def home_year_param(bill_year: int) -> int | None:
+    """`year` value for a link from a month back to the home page.
+
+    None when the month's year is the one home shows by default, so the link
+    is plain "/": that is the URL the service worker has cached for offline
+    use (nav link, PWA start URL). Otherwise the month's year, so the page
+    the user lands on actually contains the month.
+    """
+    years = sorted({b.year for b in _get_bill_repo().list_all_including_archived()}, reverse=True)
+    return None if _select_year(None, years, date.today()) == bill_year else bill_year
+
+
 @bp.get("/")
 def index():
     """Home page: billing periods as cards, grouped by year with a year filter."""
