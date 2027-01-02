@@ -245,7 +245,7 @@
         "templates_and_static",
         "monthly_total_consumption_display"
       ],
-      "status": "in_review",
+      "status": "built",
       "description": "Home page groups month cards under a heading per year (month count + year total) and adds a year filter (chips per year with counts, plus All). ?year=<yyyy>|all; default is the current year, falling back to the most recent year with months when the current year has none. Pagination keeps the filter"
     }
   ],
